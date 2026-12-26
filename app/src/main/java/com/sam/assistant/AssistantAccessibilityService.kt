@@ -8,6 +8,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
     fun goBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+    fun splitScreen(): Boolean = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
     companion object {
         @Volatile var instance: AssistantAccessibilityService? = null

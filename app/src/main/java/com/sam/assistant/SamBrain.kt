@@ -8,18 +8,19 @@ import java.net.URL
 
 /** Online intelligence and conversation through the Gemini API, using the user's own key. */
 object SamBrain {
-    data class Answer(val command: String, val reply: String)
+    data class Answer(val commands: List<String>, val reply: String)
 
     private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
     private const val INSTRUCTION = """You are Sam, a friendly AI voice assistant and chat companion for Indian users.
 You understand every Indian language, dialect, slang and mixed speech such as Hinglish.
-Return only JSON: {"command":"","reply":""}.
-If the user clearly asks for a phone action now, set command to exactly one of:
+Return only JSON: {"commands":[],"reply":""}.
+If the user clearly asks for phone actions now, list each one in order in commands, using only:
 open <app name> | call <contact name or number> | torch on | torch off | <n> minute timer |
 alarm <h:mm am/pm> | battery | time | date | volume up | volume down | volume mute |
-camera | wifi | bluetooth | settings | home | back
-Otherwise leave command empty and talk with the user in reply, in their language and script.
+camera | wifi | bluetooth | settings | home | back | take photo | take selfie |
+play <song> | play <name> playlist | split <app> and <app>
+Otherwise leave commands empty and talk with the user in reply, in their language and script.
 Chat naturally: answer, share a thought, tell stories or jokes of your own, and ask a follow-up when it fits.
 Replies are spoken aloud, so keep them to a few sentences with no markdown.
 You are an AI, not a human. If the user seems in danger or talks of self-harm, gently urge them to
@@ -48,12 +49,14 @@ Never claim that you did something you have no command for. You have no live dat
                 val json = runCatching { JSONObject(output) }.getOrElse { JSONObject().put("reply", output) }
                 history.addLast(text to output)
                 while (history.size > 10) history.removeFirst()
-                return Answer(json.optString("command").trim(), json.optString("reply").trim())
+                val list = json.optJSONArray("commands")
+                val actions = (0 until (list?.length() ?: 0)).map { list!!.optString(it).trim() }.filter { it.isNotEmpty() }
+                return Answer(actions, json.optString("reply").trim())
             } catch (error: Exception) {
                 failure = "AI se connect nahi ho paya. Internet check karo."
             }
         }
-        return Answer("", failure)
+        return Answer(emptyList(), failure)
     }
 
     private fun body(text: String): String {

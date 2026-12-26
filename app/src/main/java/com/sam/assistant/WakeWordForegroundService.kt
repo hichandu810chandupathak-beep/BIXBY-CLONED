@@ -41,6 +41,7 @@ class WakeWordForegroundService : Service() {
     private var model: Model? = null
     private var micListener: MicListener? = null
     private var chatting = false
+    private var wakeRequested = false
     private var awaitingCommand = false
     private var windowManager: WindowManager? = null
     private var floatingOrb: View? = null
@@ -74,6 +75,9 @@ class WakeWordForegroundService : Service() {
         if (runCatching { startAsForeground() }.isFailure) { stopSelf(); return START_NOT_STICKY }
         Thread { runCatching { AppIndex.apps(this, true) } }.start()
         startListening()
+        if (intent?.action == ACTION_ASSIST) {
+            if (model != null) onWake() else wakeRequested = true
+        }
         return START_STICKY
     }
 
@@ -199,6 +203,7 @@ class WakeWordForegroundService : Service() {
             loading = false
             model = result
             if (destroyed) { result.close(); model = null }
+            else if (listening && wakeRequested) { wakeRequested = false; onWake() }
             else if (listening) listenForWakeWord()
         }, { error ->
             loading = false
@@ -258,7 +263,7 @@ class WakeWordForegroundService : Service() {
                     if (phrase.isBlank()) { handler.post(resume); return }
                     updateTranscript(phrase)
                     sendBroadcast(Intent(ACTION_HEARD).setPackage(packageName).putExtra(EXTRA_STATUS, phrase))
-                    if (chatting && phrase.lowercase(Locale.ROOT).trim() in setOf("bas", "stop", "bye", "chup", "बस")) {
+                    if (chatting && phrase.lowercase(Locale.ROOT).trim() in setOf("bas", "stop", "bye", "chup", "ruko", "thank you", "shukriya", "बस", "रुको")) {
                         handler.post(resume); return
                     }
                     commandRouter.execute(phrase) { result -> answer(result) }
@@ -277,7 +282,7 @@ class WakeWordForegroundService : Service() {
     /** Shows and speaks a reply, then goes back to silent wake-word listening. */
     private fun answer(result: String) {
         if (!listening) return
-        chatting = commandRouter.lastWasChat
+        chatting = commandRouter.keepListening
         sendBroadcast(Intent(ACTION_COMMAND_RESULT).setPackage(packageName).putExtra(EXTRA_STATUS, result))
         updateTranscript(result)
         handler.removeCallbacks(resume)
@@ -300,11 +305,15 @@ class WakeWordForegroundService : Service() {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).build()
     }
 
-    /** After a chat reply, listen once more without needing the wake word. */
+    /** After a reply, listen again without needing the wake word. */
     private fun afterSpeech() {
-        if (!listening) return
+        if (!listening || !awaitingCommand) return
         handler.removeCallbacks(resume)
-        if (chatting && awaitingCommand) listenForCommand() else handler.post(resume)
+        if (Build.VERSION.SDK_INT >= 26) audioManager().abandonAudioFocusRequest(focus)
+        // Keep the conversation open until the user stays silent; never listen over playing media.
+        handler.postDelayed({
+            if (chatting && awaitingCommand && !audioManager().isMusicActive) listenForCommand() else resume.run()
+        }, 400L)
     }
 
     private val resume: Runnable = Runnable {
@@ -339,6 +348,7 @@ class WakeWordForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.sam.assistant.action.START_LISTENING"
         const val ACTION_STOP = "com.sam.assistant.action.STOP_LISTENING"
+        const val ACTION_ASSIST = "com.sam.assistant.action.ASSIST_NOW"
         const val ACTION_HEARD = "com.sam.assistant.action.HEARD"
         const val ACTION_WAKE_WORD = "com.sam.assistant.action.WAKE_WORD"
         const val ACTION_STATUS = "com.sam.assistant.action.LISTENING_STATUS"

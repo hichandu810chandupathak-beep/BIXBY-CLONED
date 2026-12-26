@@ -21,20 +21,63 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class CommandRouter(private val context: Context) {
-    /** True when the last reply was conversation, so listening can continue. */
-    @Volatile var lastWasChat = false
+    /** False after actions that should not be followed by more listening, such as calls or music. */
+    @Volatile var keepListening = true
         private set
 
     fun execute(raw: String, respond: (String) -> Unit) {
         worker.execute {
-            lastWasChat = false
+            keepListening = true
             val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?sam\\b[,!.]?\\s*"), "")
             val reply: (String) -> Unit = { message -> mainHandler.post { respond(message) } }
-            runCatching { executeCommand(text, true, reply) }.onFailure {
+            runCatching { run(text, reply) }.onFailure {
                 Log.e("Sam", "Command failed", it)
                 reply("Ye command poori nahi ho payi: " + it.javaClass.simpleName)
             }
         }
+    }
+
+    private fun run(text: String, respond: (String) -> Unit) {
+        // Commas are kept here because they separate commands.
+        val spoken = text.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{M}\\p{N}, ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        Phrases.splitApps(spoken)?.let { splitScreen(it, respond); return }
+        val steps = Phrases.steps(spoken)
+        if (steps.size > 1) runAll(steps, respond) else executeCommand(text, true, respond)
+    }
+
+    private fun runAll(steps: List<String>, respond: (String) -> Unit) {
+        val replies = mutableListOf<String>()
+        steps.forEachIndexed { index, step ->
+            // Give the previous app time to open.
+            if (index > 0) Thread.sleep(1500L)
+            executeCommand(step, false) { replies.add(it) }
+        }
+        respond(replies.joinToString(" "))
+    }
+
+    private fun splitScreen(names: List<String>, respond: (String) -> Unit) {
+        keepListening = false
+        if (names.size != 2) { respond("Split screen ke liye do apps ke naam bolo."); return }
+        val apps = names.map { name ->
+            val wanted = normalize(name)
+            AppIndex.apps(context).map { it to score(wanted, normalize(it.label), normalize(it.packageName.substringAfterLast('.'))) }
+                .filter { it.second >= 65 }.maxByOrNull { it.second }?.first
+                ?: run { respond("$name app nahi mila."); return }
+        }
+        val service = AssistantAccessibilityService.instance
+        if (service == null) {
+            runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            respond("Split screen ke liye Sam ki Accessibility service on karo."); return
+        }
+        val intents = apps.map { context.packageManager.getLaunchIntentForPackage(it.packageName)
+            ?: run { respond(it.label + " nahi khul sakta."); return } }
+        context.startActivity(intents[0].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(1500L)
+        if (!service.splitScreen()) { respond("Is phone ne split screen allow nahi kiya."); return }
+        Thread.sleep(1200L)
+        context.startActivity(intents[1].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT))
+        respond(apps[0].label + " aur " + apps[1].label + " split screen me khol raha hoon.")
     }
 
     private fun executeCommand(raw: String, useBrain: Boolean, respond: (String) -> Unit) {
@@ -66,19 +109,30 @@ class CommandRouter(private val context: Context) {
                 launchIntent(Intent(Settings.ACTION_SETTINGS), "Opening Settings.", respond); return
             }
         }
+        Phrases.music(command)?.let { keepListening = false; MediaActions.play(context, it, respond); return }
+        if (Phrases.isPhoto(command)) {
+            keepListening = false
+            val front = command.split(' ').contains("selfie")
+            launchIntent(Intent(context, CameraActivity::class.java).putExtra(CameraActivity.EXTRA_FRONT, front),
+                "Photo le raha hoon.", respond)
+            return
+        }
         if (DeviceActions(context).handle(raw, command, respond)) return
         val brain = useBrain && SamSettings.apiKey(context).isNotBlank() && hasInternet()
         // Canned replies are only a fallback, so that real conversation reaches the AI.
         if (!brain) AssistantCore.reply(raw)?.let { respond(it); return }
         val appName = extractAppName(raw)
-        if (appName != null && launchApp(appName, respond)) return
+        val several = brain && Phrases.hasJoiner(command)
+        if (!several && appName != null && launchApp(appName, respond)) return
         if (launchApp(command, respond, exactOnly = true)) return
         if (brain) {
             val answer = SamBrain.ask(context, raw)
-            if (answer.command.isNotBlank()) executeCommand(answer.command, false, respond)
-            else {
-                lastWasChat = true
-                respond(answer.reply.ifBlank { "Ek baar phir boliye." })
+            val actions = answer.commands
+            when {
+                actions.size > 1 -> runAll(actions, respond)
+                actions.size == 1 -> Phrases.splitApps(actions[0])?.let { splitScreen(it, respond) }
+                    ?: executeCommand(actions[0], false, respond)
+                else -> respond(answer.reply.ifBlank { "Ek baar phir boliye." })
             }
             return
         }
@@ -105,6 +159,7 @@ class CommandRouter(private val context: Context) {
     }
 
     private fun dial(number: String, label: String, respond: (String) -> Unit) {
+        keepListening = false
         val direct = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val intent = Intent(if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
         launchIntent(intent, if (direct) "$label ko call kar raha hoon." else "Call permission nahi hai, dialer khol diya.", respond)
