@@ -15,10 +15,21 @@ object SamSettings {
     private fun prefs(context: Context) = context.getSharedPreferences("sam_setup", Context.MODE_PRIVATE)
     fun language(context: Context): String = prefs(context).getString("language", "en-IN") ?: "en-IN"
     fun apiKey(context: Context): String = prefs(context).getString("api_key", "").orEmpty()
-    fun save(context: Context, language: String, apiKey: String) {
-        prefs(context).edit().putString("language", language).putString("api_key", apiKey.trim()).apply()
+    fun voice(context: Context, language: String): String = prefs(context).getString("voice_$language", "").orEmpty()
+    fun musicApp(context: Context): String = prefs(context).getString("music_app", "").orEmpty()
+    fun speed(context: Context): Float = prefs(context).getFloat("speed", 1f)
+    fun pitch(context: Context): Float = prefs(context).getFloat("pitch", 1f)
+    /** On/off settings; all are on unless the user turns them off. */
+    fun flag(context: Context, name: String): Boolean = prefs(context).getBoolean(name, true)
+    fun put(context: Context, name: String, value: Any) {
+        val editor = prefs(context).edit()
+        when (value) {
+            is Boolean -> editor.putBoolean(name, value)
+            is Float -> editor.putFloat(name, value)
+            else -> editor.putString(name, value.toString())
+        }
+        editor.apply()
     }
-
     /** Picks a voice from the script of the reply. */
     fun speechLocale(context: Context, text: String): Locale {
         val chosen = language(context)

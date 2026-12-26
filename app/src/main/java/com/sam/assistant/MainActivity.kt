@@ -74,11 +74,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         window.navigationBarColor = getColor(R.color.system_bar)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         commandRouter = CommandRouter(this)
-        tts = TextToSpeech(this, this)
+        tts = Voice.create(this) { status -> onInit(status) }
         val list = findViewById<RecyclerView>(R.id.chatRecyclerView)
         messageInput = findViewById(R.id.messageInput)
         listeningRequested = getSharedPreferences("sam_setup", MODE_PRIVATE).getBoolean("voice_listening_enabled", false)
-        findViewById<TextView>(R.id.settingsButton).setOnClickListener { showSettings() }
+        findViewById<android.view.View>(R.id.settingsButton).setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         chatAdapter = ChatAdapter()
         list.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         list.adapter = chatAdapter
@@ -113,37 +113,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun speak(message: String) {
         if (!ttsReady) return
-        val result = tts?.setLanguage(SamSettings.speechLocale(this, message))
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) tts?.language = Locale.US
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "sam_reply")
-    }
-
-    private fun showSettings() {
-        val padding = (20 * resources.displayMetrics.density).toInt()
-        val language = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                SamSettings.LANGUAGES.map { it.first })
-            setSelection(SamSettings.LANGUAGES.indexOfFirst { it.second == SamSettings.language(this@MainActivity) }.coerceAtLeast(0))
-        }
-        val key = EditText(this).apply {
-            hint = "Gemini API key (for AI answers)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(SamSettings.apiKey(this@MainActivity))
-        }
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(padding, padding, padding, 0)
-            addView(language)
-            addView(key)
-        }
-        AlertDialog.Builder(this).setTitle("Sam settings")
-            .setMessage("With a key, questions Sam cannot handle are sent to Google Gemini.")
-            .setView(layout)
-            .setPositiveButton("Save") { _, _ ->
-                SamSettings.save(this, SamSettings.LANGUAGES[language.selectedItemPosition].second, key.text.toString())
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        val engine = tts ?: return
+        if (!SamSettings.flag(this, "spoken")) return
+        Voice.apply(engine, this, message)
+        tts?.speak(Voice.clean(message), TextToSpeech.QUEUE_FLUSH, null, "sam_reply")
     }
 
     private fun toggleVoiceListening() {

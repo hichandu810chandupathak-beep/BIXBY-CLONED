@@ -1,0 +1,169 @@
+package com.sam.assistant
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.text.InputType
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+
+class SettingsActivity : Activity() {
+    private lateinit var page: LinearLayout
+    private lateinit var key: EditText
+    private var tts: TextToSpeech? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(40)) }
+        setContentView(ScrollView(this).apply {
+            fitsSystemWindows = true
+            setBackgroundColor(getColor(R.color.screen_background))
+            addView(page)
+        })
+        text("Settings", 26f, R.color.primary_text)
+
+        section("Language")
+        val languages = SamSettings.LANGUAGES
+        spinner(languages.map { it.first }, languages.indexOfFirst { it.second == SamSettings.language(this) }) {
+            SamSettings.put(this, "language", languages[it].second)
+        }
+
+        section("Voice")
+        val voiceBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(voiceBox)
+        tts = Voice.create(this) { status -> if (status == TextToSpeech.SUCCESS) runOnUiThread { showVoices(voiceBox) } }
+        slider("Speed", "speed", SamSettings.speed(this))
+        slider("Pitch", "pitch", SamSettings.pitch(this))
+        button("Test voice") { say("नमस्ते, मैं सैम हूँ।", true); say("Hello, I am Sam.", false) }
+
+        section("Behaviour")
+        toggle("Spoken replies", "spoken")
+        toggle("Keep listening after a reply", "follow_up")
+        toggle("Floating orb", "orb")
+
+        section("Music app")
+        val apps = listOf("Any installed app" to "") + MediaActions.APPS
+        spinner(apps.map { it.first }, apps.indexOfFirst { it.second == SamSettings.musicApp(this) }) {
+            SamSettings.put(this, "music_app", apps[it].second)
+        }
+
+        section("AI (Google Gemini)")
+        key = EditText(this).apply {
+            hint = "API key"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(SamSettings.apiKey(this@SettingsActivity))
+            setTextColor(getColor(R.color.primary_text))
+            setHintTextColor(getColor(R.color.secondary_text))
+        }
+        page.addView(key)
+        text("With a key, questions Sam cannot handle are sent to Google.", 12f, R.color.secondary_text)
+
+        section("Phone setup")
+        button("Default assistant") { open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+        button("Accessibility (split screen, back, play)") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("Display over other apps") { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+        button("Battery optimisation") { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        button("Permissions") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+        button("Phone voice settings") { open(Intent("com.android.settings.TTS_SETTINGS")) }
+
+        section("About")
+        button("Welcome page") { open(Intent(this, WelcomeActivity::class.java).putExtra(WelcomeActivity.EXTRA_PREVIEW, true)) }
+        text("Sam\nDesigned and developed by Chandan Pathak", 14f, R.color.secondary_text)
+    }
+
+    private fun showVoices(box: LinearLayout) {
+        val engine = tts ?: return
+        for ((code, name) in listOf("hi" to "Hindi", "en" to "English")) {
+            val voices = Voice.voices(engine).filter { it.locale.language == code }
+            if (voices.isEmpty()) continue
+            val labels = listOf("$name: automatic (male)") + voices.indices.map { "$name voice ${it + 1}" }
+            val current = voices.indexOfFirst { it.name == SamSettings.voice(this, code) } + 1
+            spinner(labels, current, box) {
+                SamSettings.put(this, "voice_$code", if (it == 0) "" else voices[it - 1].name)
+                say(if (code == "hi") "यह मेरी आवाज़ है।" else "This is my voice.", true)
+            }
+        }
+    }
+
+    private fun say(message: String, flush: Boolean) {
+        val engine = tts ?: return
+        Voice.apply(engine, this, message)
+        engine.speak(message, if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "test")
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun text(value: String, size: Float, color: Int) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(getColor(color)); setPadding(0, dp(6), 0, dp(6))
+    }.also { page.addView(it) }
+
+    private fun section(title: String) {
+        text(title, 13f, R.color.accent).setPadding(0, dp(22), 0, dp(6))
+    }
+
+    private fun button(label: String, action: () -> Unit) {
+        page.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { action() } })
+    }
+
+    private fun toggle(label: String, name: String) {
+        page.addView(Switch(this).apply {
+            text = label; textSize = 16f; setTextColor(getColor(R.color.primary_text)); setPadding(0, dp(10), 0, dp(10))
+            isChecked = SamSettings.flag(context, name)
+            setOnCheckedChangeListener { _, checked -> SamSettings.put(context, name, checked) }
+        })
+    }
+
+    private fun slider(label: String, name: String, value: Float) {
+        text(label, 14f, R.color.primary_text)
+        // 0.5x to 1.5x
+        page.addView(SeekBar(this).apply {
+            max = 100
+            progress = ((value - 0.5f) * 100).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) SamSettings.put(this@SettingsActivity, name, 0.5f + progress / 100f)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+            })
+        })
+    }
+
+    private fun spinner(labels: List<String>, selected: Int, box: LinearLayout = page, onPick: (Int) -> Unit) {
+        box.addView(Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, labels)
+            val start = selected.coerceAtLeast(0)
+            setSelection(start)
+            var last = start
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    (view as? TextView)?.setTextColor(Color.parseColor("#FAF7F2"))
+                    if (position != last) { last = position; onPick(position) }
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        })
+    }
+
+    private fun open(intent: Intent) {
+        runCatching { startActivity(intent) }
+            .onFailure { Toast.makeText(this, "Not available on this phone.", Toast.LENGTH_SHORT).show() }
+    }
+
+    override fun onPause() { SamSettings.put(this, "api_key", key.text.toString().trim()); super.onPause() }
+    override fun onDestroy() { tts?.shutdown(); super.onDestroy() }
+}

@@ -54,7 +54,7 @@ class WakeWordForegroundService : Service() {
         createNotificationChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         commandRouter = CommandRouter(this)
-        tts = TextToSpeech(this) { status ->
+        tts = Voice.create(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) { handler.post { orbMode(SamOrbView.Mode.SPEAKING) } }
@@ -98,7 +98,7 @@ class WakeWordForegroundService : Service() {
     }
 
     private fun showFloatingOrb() {
-        if (floatingOrb != null || !Settings.canDrawOverlays(this)) return
+        if (floatingOrb != null || !SamSettings.flag(this, "orb") || !Settings.canDrawOverlays(this)) return
         try {
             val view = LayoutInflater.from(this).inflate(R.layout.layout_floating_orb, null)
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -282,18 +282,16 @@ class WakeWordForegroundService : Service() {
     /** Shows and speaks a reply, then goes back to silent wake-word listening. */
     private fun answer(result: String) {
         if (!listening) return
-        chatting = commandRouter.keepListening
+        chatting = commandRouter.keepListening && SamSettings.flag(this, "follow_up")
         sendBroadcast(Intent(ACTION_COMMAND_RESULT).setPackage(packageName).putExtra(EXTRA_STATUS, result))
         updateTranscript(result)
         handler.removeCallbacks(resume)
         val engine = tts
         if (!ttsReady || engine == null) { handler.postDelayed(resume, 2000L); return }
-        val available = engine.setLanguage(SamSettings.speechLocale(this, result))
-        if (available == TextToSpeech.LANG_MISSING_DATA || available == TextToSpeech.LANG_NOT_SUPPORTED) {
-            engine.language = Locale.US
-        }
+        if (!SamSettings.flag(this, "spoken")) { handler.postDelayed({ afterSpeech() }, 1500L); return }
+        Voice.apply(engine, this, result)
         if (Build.VERSION.SDK_INT >= 26) audioManager().requestAudioFocus(focus)
-        engine.speak(result, TextToSpeech.QUEUE_FLUSH, null, "sam_voice_reply")
+        engine.speak(Voice.clean(result), TextToSpeech.QUEUE_FLUSH, null, "sam_voice_reply")
         handler.postDelayed(resume, 60_000L)
     }
 

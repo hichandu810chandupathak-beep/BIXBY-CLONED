@@ -23,13 +23,19 @@ import java.util.concurrent.Executors
 class CommandRouter(private val context: Context) {
     /** False after actions that should not be followed by more listening, such as calls or music. */
     @Volatile var keepListening = true
+    /** AI replies are already in the right language. */
+    @Volatile private var fromAi = false
         private set
 
     fun execute(raw: String, respond: (String) -> Unit) {
         worker.execute {
             keepListening = true
+            fromAi = false
             val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?sam\\b[,!.]?\\s*"), "")
-            val reply: (String) -> Unit = { message -> mainHandler.post { respond(message) } }
+            val reply: (String) -> Unit = { message ->
+                val spoken = if (fromAi) message else Lang.localize(message, Lang.isHindi(text))
+                mainHandler.post { respond(spoken) }
+            }
             runCatching { run(text, reply) }.onFailure {
                 Log.e("Sam", "Command failed", it)
                 reply("Ye command poori nahi ho payi: " + it.javaClass.simpleName)
@@ -132,7 +138,10 @@ class CommandRouter(private val context: Context) {
                 actions.size > 1 -> runAll(actions, respond)
                 actions.size == 1 -> Phrases.splitApps(actions[0])?.let { splitScreen(it, respond) }
                     ?: executeCommand(actions[0], false, respond)
-                else -> respond(answer.reply.ifBlank { "Ek baar phir boliye." })
+                else -> {
+                    fromAi = true
+                    respond(answer.reply.ifBlank { "Ek baar phir boliye." })
+                }
             }
             return
         }
