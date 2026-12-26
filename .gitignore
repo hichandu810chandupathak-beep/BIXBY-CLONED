@@ -1,0 +1,7 @@
+app/src/main/assets/model-en-in/
+.gradle/
+build/
+*/build/
+local.properties
+*.keystore
+*.jks
