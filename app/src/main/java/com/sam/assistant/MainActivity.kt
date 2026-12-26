@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         override fun onBindViewHolder(holder: MessageViewHolder, position: Int) { val (text, mine) = messages[position]
             holder.message.text = text
-            holder.message.background.mutate().setTint(android.graphics.Color.parseColor(if (mine) "#0F766E" else "#1A2A2E"))
+            holder.message.background.mutate().setTint(android.graphics.Color.parseColor(if (mine) "#7A2E4E" else "#242229"))
             (holder.message.layoutParams as RecyclerView.LayoutParams).marginStart =
                 if (mine) (holder.message.resources.displayMetrics.density * 56).toInt() else 0
         }

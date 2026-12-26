@@ -56,7 +56,7 @@ class WakeWordForegroundService : Service() {
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
+                override fun onStart(utteranceId: String?) { handler.post { orbMode(SamOrbView.Mode.SPEAKING) } }
                 override fun onDone(utteranceId: String?) { handler.post { afterSpeech() } }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) { handler.removeCallbacks(resume); handler.post(resume) }
@@ -173,6 +173,9 @@ class WakeWordForegroundService : Service() {
         }
     }
 
+    private fun orb() = floatingOrb?.findViewById<SamOrbView>(R.id.floatingOrbCore)
+    private fun orbMode(mode: SamOrbView.Mode) { orb()?.mode = mode }
+
     private fun updateTranscript(message: String) {
         floatingOrb?.findViewById<TextView>(R.id.orbTranscript)?.text = message
     }
@@ -238,11 +241,11 @@ class WakeWordForegroundService : Service() {
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
             it.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = Unit
+                override fun onReadyForSpeech(params: Bundle?) { orbMode(SamOrbView.Mode.LISTENING) }
                 override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onRmsChanged(rmsdB: Float) { orb()?.voice((rmsdB + 2f) / 12f) }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
+                override fun onEndOfSpeech() { orbMode(SamOrbView.Mode.THINKING) }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 override fun onError(error: Int) { handler.post(resume) }
                 override fun onPartialResults(partialResults: Bundle?) {

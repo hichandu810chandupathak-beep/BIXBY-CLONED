@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import java.net.URLEncoder
@@ -28,7 +29,11 @@ class CommandRouter(private val context: Context) {
         worker.execute {
             lastWasChat = false
             val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?sam\\b[,!.]?\\s*"), "")
-            executeCommand(text, true) { message -> mainHandler.post { respond(message) } }
+            val reply: (String) -> Unit = { message -> mainHandler.post { respond(message) } }
+            runCatching { executeCommand(text, true, reply) }.onFailure {
+                Log.e("Sam", "Command failed", it)
+                reply("Ye command poori nahi ho payi: " + it.javaClass.simpleName)
+            }
         }
     }
 
