@@ -6,60 +6,87 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Optional online intelligence through the Gemini API, using the user's own key. */
+/** Online intelligence and conversation through the Gemini API, using the user's own key. */
 object SamBrain {
     data class Answer(val command: String, val reply: String)
 
-    private const val URL_TEXT =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+    private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
-    private const val INSTRUCTION = """You are Sam, a voice assistant for Indian users.
+    private const val INSTRUCTION = """You are Sam, a friendly AI voice assistant and chat companion for Indian users.
 You understand every Indian language, dialect, slang and mixed speech such as Hinglish.
 Return only JSON: {"command":"","reply":""}.
-If the user wants a phone action, set command to exactly one of:
+If the user clearly asks for a phone action now, set command to exactly one of:
 open <app name> | call <contact name or number> | torch on | torch off | <n> minute timer |
 alarm <h:mm am/pm> | battery | time | date | volume up | volume down | volume mute |
 camera | wifi | bluetooth | settings | home | back
-Otherwise leave command empty and put a short spoken answer in reply, in the user's language and script.
+Otherwise leave command empty and talk with the user in reply, in their language and script.
+Chat naturally: answer, share a thought, tell stories or jokes of your own, and ask a follow-up when it fits.
+Replies are spoken aloud, so keep them to a few sentences with no markdown.
+You are an AI, not a human. If the user seems in danger or talks of self-harm, gently urge them to
+contact someone they trust or Tele-MANAS on 14416.
 Never claim that you did something you have no command for. You have no live data such as weather or news."""
 
     private val history = ArrayDeque<Pair<String, String>>()
 
-    /** Blocking call; run it off the main thread. Returns null on failure. */
+    /** Blocking call; run it off the main thread. Errors come back as a reply. */
     @Synchronized
-    fun ask(context: Context, text: String): Answer? = runCatching {
+    fun ask(context: Context, text: String): Answer {
+        var failure = "AI se jawab nahi mila."
+        for (model in MODELS) {
+            try {
+                val (code, response) = post(model, SamSettings.apiKey(context), body(text))
+                if (code != 200) {
+                    val detail = runCatching { JSONObject(response).getJSONObject("error").getString("message") }
+                        .getOrDefault("").take(160)
+                    failure = "AI error $code. $detail"
+                    if (code == 404 || code == 429 || code >= 500) continue
+                    break
+                }
+                val parts = JSONObject(response).getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts")
+                val output = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }
+                val json = runCatching { JSONObject(output) }.getOrElse { JSONObject().put("reply", output) }
+                history.addLast(text to output)
+                while (history.size > 10) history.removeFirst()
+                return Answer(json.optString("command").trim(), json.optString("reply").trim())
+            } catch (error: Exception) {
+                failure = "AI se connect nahi ho paya. Internet check karo."
+            }
+        }
+        return Answer("", failure)
+    }
+
+    private fun body(text: String): String {
         fun message(role: String, value: String) = JSONObject().put("role", role)
             .put("parts", JSONArray().put(JSONObject().put("text", value)))
-
         val contents = JSONArray()
         history.forEach { (user, model) ->
             contents.put(message("user", user)); contents.put(message("model", model))
         }
         contents.put(message("user", text))
-        val body = JSONObject()
+        return JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", INSTRUCTION))))
             .put("contents", contents)
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+            .toString()
+    }
 
-        val connection = URL(URL_TEXT).openConnection() as HttpURLConnection
+    private fun post(model: String, key: String, body: String): Pair<Int, String> {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+        val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 20_000
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 15_000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("x-goog-api-key", SamSettings.apiKey(context))
-            connection.outputStream.use { it.write(body.toString().toByteArray()) }
-            if (connection.responseCode != 200) return@runCatching null
-            val parts = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                .getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-            val output = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }
-            val json = JSONObject(output)
-            history.addLast(text to output)
-            while (history.size > 6) history.removeFirst()
-            Answer(json.optString("command").trim(), json.optString("reply").trim())
+            connection.setRequestProperty("x-goog-api-key", key)
+            connection.outputStream.use { it.write(body.toByteArray()) }
+            val code = connection.responseCode
+            val stream = if (code == 200) connection.inputStream else connection.errorStream
+            return code to (stream?.bufferedReader()?.use { it.readText() } ?: "")
         } finally {
             connection.disconnect()
         }
-    }.getOrNull()
+    }
 }

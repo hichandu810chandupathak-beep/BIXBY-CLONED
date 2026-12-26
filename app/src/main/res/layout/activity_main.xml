@@ -67,7 +67,7 @@
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
             android:textColor="#F5F6FA"
-            android:textColorHint="#9296A5"
+            android:textColorHint="#6F8785"
             android:textSize="16sp" />
 
         <ImageButton
@@ -79,7 +79,7 @@
             android:contentDescription="Voice input"
             android:padding="11dp"
             android:src="@drawable/ic_mic"
-            android:tint="#DCE2FF" />
+            android:tint="#2DD4BF" />
 
         <ImageButton
             android:id="@+id/sendButton"

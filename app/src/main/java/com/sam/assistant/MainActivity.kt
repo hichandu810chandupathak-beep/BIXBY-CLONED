@@ -30,6 +30,7 @@ import androidx.recyclerview.widget.RecyclerView
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var chatAdapter: ChatAdapter
+    private val callPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     private lateinit var messageInput: EditText
     private lateinit var commandRouter: CommandRouter
     private var listeningRequested = false
@@ -48,6 +49,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
     private val voiceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == WakeWordForegroundService.ACTION_HEARD) {
+                chatAdapter.addMessage(intent.getStringExtra(WakeWordForegroundService.EXTRA_STATUS).orEmpty(), true)
+                scrollChatToBottom()
+                return
+            }
             val message = when (intent?.action) {
                 WakeWordForegroundService.ACTION_WAKE_WORD -> "Wake word detected. Say your command."
                 WakeWordForegroundService.ACTION_STATUS,
@@ -83,9 +89,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         val filter = IntentFilter().apply {
             addAction(WakeWordForegroundService.ACTION_WAKE_WORD)
+            addAction(WakeWordForegroundService.ACTION_HEARD)
             addAction(WakeWordForegroundService.ACTION_STATUS)
             addAction(WakeWordForegroundService.ACTION_COMMAND_RESULT)
         }
+        val needed = arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS)
+            .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (needed.isNotEmpty()) callPermissions.launch(needed.toTypedArray())
         ContextCompat.registerReceiver(this, voiceReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
@@ -174,7 +184,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun sendMessage() {
         val message = messageInput.text.toString().trim()
         if (message.isEmpty()) return
-        chatAdapter.addMessage(message)
+        chatAdapter.addMessage(message, true)
         messageInput.text.clear()
         scrollChatToBottom()
         commandRouter.execute(message) { response ->
@@ -199,8 +209,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private class ChatAdapter : RecyclerView.Adapter<ChatAdapter.MessageViewHolder>() {
-        private val messages = mutableListOf<String>()
-        fun addMessage(message: String) { messages.add(message); notifyItemInserted(messages.lastIndex) }
+        private val messages = mutableListOf<Pair<String, Boolean>>()
+        fun addMessage(message: String, mine: Boolean = false) {
+            messages.add(message to mine); notifyItemInserted(messages.lastIndex)
+        }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MessageViewHolder {
             val textView = TextView(parent.context).apply {
                 textSize = 16f
@@ -212,7 +224,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             return MessageViewHolder(textView)
         }
-        override fun onBindViewHolder(holder: MessageViewHolder, position: Int) { holder.message.text = messages[position] }
+        override fun onBindViewHolder(holder: MessageViewHolder, position: Int) { val (text, mine) = messages[position]
+            holder.message.text = text
+            holder.message.background.mutate().setTint(android.graphics.Color.parseColor(if (mine) "#0F766E" else "#1A2A2E"))
+            (holder.message.layoutParams as RecyclerView.LayoutParams).marginStart =
+                if (mine) (holder.message.resources.displayMetrics.density * 56).toInt() else 0
+        }
         override fun getItemCount() = messages.size
         class MessageViewHolder(val message: TextView) : RecyclerView.ViewHolder(message)
     }

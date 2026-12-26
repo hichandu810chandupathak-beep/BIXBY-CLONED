@@ -20,8 +20,13 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class CommandRouter(private val context: Context) {
+    /** True when the last reply was conversation, so listening can continue. */
+    @Volatile var lastWasChat = false
+        private set
+
     fun execute(raw: String, respond: (String) -> Unit) {
         worker.execute {
+            lastWasChat = false
             val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?sam\\b[,!.]?\\s*"), "")
             executeCommand(text, true) { message -> mainHandler.post { respond(message) } }
         }
@@ -30,21 +35,14 @@ class CommandRouter(private val context: Context) {
     private fun executeCommand(raw: String, useBrain: Boolean, respond: (String) -> Unit) {
         val command = normalize(raw)
         if (command.isBlank()) { respond("Please say a complete command."); return }
+        val words = command.split(' ')
+        val wantsCall = command.startsWith("call ") || command.startsWith("phone ") ||
+            Regex("(call|phone) (karo|kar do|lagao|karna)|कॉल|फोन लगाओ|फोन करो| ko (call|phone)$").containsMatchIn(command)
+        if (wantsCall && words.none { it in setOf("mat", "nahi", "not", "don", "मत", "नहीं") }) {
+            call(raw, command, respond)
+            return
+        }
         when {
-            command.startsWith("call ") || command.startsWith("phone ") || command.contains("call karo") || command.contains("phone lagao") || command.contains("कॉल") || command.contains("फोन लगाओ") -> {
-                val directNumber = Regex("[+]?[0-9][0-9() -]{5,}[0-9]").find(raw)?.value?.replace(Regex("[^0-9+]"), "")
-                if (!directNumber.isNullOrBlank()) {
-                    launchIntent(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", directNumber, null)), "Opening the dialer. Review the number and tap Call to confirm.", respond)
-                } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                    respond("Allow Contacts permission, then repeat the call command.")
-                } else {
-                    val name = command.split(' ').filterNot { it in callWords }.joinToString(" ")
-                    val number = findContactNumber(name)
-                    if (number == null) respond("I couldn't find a matching contact number.")
-                    else launchIntent(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), "Contact found. Review the number and tap Call to confirm.", respond)
-                }
-                return
-            }
             command in setOf("home", "go home", "open home screen", "show home screen") -> {
                 launchIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Opening Home screen.", respond); return
             }
@@ -64,87 +62,81 @@ class CommandRouter(private val context: Context) {
             }
         }
         if (DeviceActions(context).handle(raw, command, respond)) return
-        val localReply = AssistantCore.reply(raw)
-        if (localReply != null) { respond(localReply); return }
+        val brain = useBrain && SamSettings.apiKey(context).isNotBlank() && hasInternet()
+        // Canned replies are only a fallback, so that real conversation reaches the AI.
+        if (!brain) AssistantCore.reply(raw)?.let { respond(it); return }
         val appName = extractAppName(raw)
-        if (appName != null) { launchApp(appName, respond); return }
-        if (launchBareAppName(raw, respond)) return
-        if (!hasInternet()) { respond("You're offline. Installed apps and supported device settings still work."); return }
-        if (useBrain && SamSettings.apiKey(context).isNotBlank()) {
+        if (appName != null && launchApp(appName, respond)) return
+        if (launchApp(command, respond, exactOnly = true)) return
+        if (brain) {
             val answer = SamBrain.ask(context, raw)
-            when {
-                answer == null -> respond("AI se jawab nahi mila. API key aur internet check karo.")
-                answer.command.isNotBlank() -> executeCommand(answer.command, false, respond)
-                else -> respond(answer.reply.ifBlank { "Ek baar phir boliye." })
+            if (answer.command.isNotBlank()) executeCommand(answer.command, false, respond)
+            else {
+                lastWasChat = true
+                respond(answer.reply.ifBlank { "Ek baar phir boliye." })
             }
             return
         }
+        if (appName != null) { respond("This app is not available on your device: $appName."); return }
+        if (!hasInternet()) { respond("You're offline. Installed apps and supported device settings still work."); return }
         val url = "https://www.google.com/search?q=" + URLEncoder.encode(raw.trim(), "UTF-8")
         launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "Searching the web for: " + raw.trim(), respond)
     }
 
 
-    private fun findContactNumber(name: String): String? {
-        if (name.isBlank()) return null
-        val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
-        val columns = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
-        return try {
-            val cursor = context.contentResolver.query(uri, columns, null, null, null) ?: return null
-            cursor.use {
-                val nameColumn = it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                val numberColumn = it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                var partial: String? = null
+    private fun call(raw: String, command: String, respond: (String) -> Unit) {
+        val typed = Regex("[+]?[0-9][0-9() -]{1,}[0-9]").find(raw)?.value?.replace(Regex("[^0-9+]"), "")
+        if (typed != null) { dial(typed, typed, respond); return }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            respond("Sam app kholkar Contacts permission do."); return
+        }
+        val name = command.split(' ').filterNot { it in callWords }.joinToString(" ")
+        val matches = findContacts(name)
+        when {
+            matches.isEmpty() -> respond("$name naam ka contact nahi mila.")
+            matches.size > 1 -> respond("Kaunsa? " + matches.keys.take(4).joinToString(", ") + ". Poora naam bolo.")
+            else -> dial(matches.values.first(), matches.keys.first(), respond)
+        }
+    }
+
+    private fun dial(number: String, label: String, respond: (String) -> Unit) {
+        val direct = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val intent = Intent(if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+        launchIntent(intent, if (direct) "$label ko call kar raha hoon." else "Call permission nahi hai, dialer khol diya.", respond)
+    }
+
+    /** Contact name to number: exact names if there are any, otherwise names containing [name]. */
+    private fun findContacts(name: String): Map<String, String> {
+        if (name.isBlank()) return emptyMap()
+        val exact = LinkedHashMap<String, String>()
+        val partial = LinkedHashMap<String, String>()
+        val phoneColumns = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        runCatching {
+            context.contentResolver.query(phoneColumns, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
                 while (it.moveToNext()) {
-                    val savedName = normalize(it.getString(nameColumn).orEmpty())
-                    val phone = it.getString(numberColumn).orEmpty().replace(Regex("[^0-9+]"), "")
+                    val saved = it.getString(0).orEmpty()
+                    val phone = it.getString(1).orEmpty().replace(Regex("[^0-9+]"), "")
                     if (phone.isBlank()) continue
-                    if (savedName == normalize(name)) return phone
-                    if (savedName.contains(normalize(name)) && partial == null) partial = phone
+                    if (normalize(saved) == name) exact.putIfAbsent(saved, phone)
+                    else if (" ${normalize(saved)} ".contains(" $name ")) partial.putIfAbsent(saved, phone)
                 }
-                partial
             }
-        } catch (_: Exception) { null }
+        }
+        // The same person saved twice under one name should not cause a question.
+        return exact.entries.take(1).associate { it.toPair() }.ifEmpty { partial }
     }
 
-    private fun launchApp(name: String, respond: (String) -> Unit) {
-        val pm = context.packageManager
+    private fun launchApp(name: String, respond: (String) -> Unit, exactOnly: Boolean = false): Boolean {
         val wanted = normalize(name)
-        val apps = runCatching {
-            @Suppress("DEPRECATION")
-            pm.getInstalledApplications(PackageManager.GET_META_DATA)
-        }.getOrDefault(emptyList())
-        val candidate = apps.mapNotNull { app ->
-            if (!app.enabled) return@mapNotNull null
-            val label = runCatching { pm.getApplicationLabel(app).toString() }.getOrDefault("")
-            val score = score(wanted, normalize(label), normalize(app.packageName.substringAfterLast('.').replace('.', ' ')))
-            if (score < 65 || pm.getLaunchIntentForPackage(app.packageName) == null) null
-            else Triple(app.packageName, label, score)
-        }.maxByOrNull { it.third }
-        if (candidate == null) { respond("This app is not available on your device: " + name + "."); return }
-        val intent = pm.getLaunchIntentForPackage(candidate.first)
-        if (intent == null) { respond(candidate.second + " is installed but cannot be launched."); return }
-        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onSuccess { respond("Opening " + candidate.second + ".") }
-            .onFailure { respond("Couldn't open " + candidate.second + ".") }
-    }
-
-    private fun launchBareAppName(raw: String, respond: (String) -> Unit): Boolean {
-        val wanted = normalize(raw)
-        val pm = context.packageManager
-        val apps = runCatching {
-            @Suppress("DEPRECATION")
-            pm.getInstalledApplications(PackageManager.GET_META_DATA)
-        }.getOrDefault(emptyList())
-        val match = apps.firstOrNull { app ->
-            val label = runCatching { pm.getApplicationLabel(app).toString() }.getOrDefault("")
-            app.enabled && (normalize(label) == wanted ||
-                normalize(app.packageName.substringAfterLast('.').replace('.', ' ')) == wanted)
-        } ?: return false
-        val launch = pm.getLaunchIntentForPackage(match.packageName) ?: return false
-        val label = pm.getApplicationLabel(match).toString()
-        runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onSuccess { respond("Opening " + label + ".") }
-            .onFailure { respond("Couldn't open " + label + ".") }
+        fun best(apps: List<AppIndex.App>) = apps
+            .map { it to score(wanted, normalize(it.label), normalize(it.packageName.substringAfterLast('.'))) }
+            .filter { it.second >= if (exactOnly) 96 else 65 }
+            .maxByOrNull { it.second }?.first
+        // Rescan only when an explicit "open" request misses, for newly installed apps.
+        val app = best(AppIndex.apps(context)) ?: (if (exactOnly) null else best(AppIndex.apps(context, true))) ?: return false
+        val intent = context.packageManager.getLaunchIntentForPackage(app.packageName) ?: return false
+        launchIntent(intent, "Opening " + app.label + ".", respond)
         return true
     }
 
@@ -195,7 +187,7 @@ class CommandRouter(private val context: Context) {
     }
 
     companion object {
-        private val callWords = setOf("call", "phone", "please", "ko", "karo", "kar", "do", "lagao", "कॉल", "फोन", "को", "करो", "कर", "दो", "लगाओ")
+        private val callWords = setOf("call", "phone", "please", "ko", "karo", "karna", "kar", "do", "lagao", "कॉल", "फोन", "को", "करो", "कर", "दो", "लगाओ")
         private val worker = Executors.newSingleThreadExecutor()
         private val mainHandler = Handler(Looper.getMainLooper())
     }

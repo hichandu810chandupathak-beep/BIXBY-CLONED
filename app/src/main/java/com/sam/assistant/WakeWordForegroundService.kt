@@ -10,10 +10,7 @@ import android.graphics.PixelFormat
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.speech.tts.UtteranceProgressListener
-import org.json.JSONObject
 import org.vosk.Model
-import org.vosk.Recognizer
-import org.vosk.android.SpeechService
 import org.vosk.android.StorageService
 import android.os.Build
 import android.os.Bundle
@@ -42,7 +39,8 @@ class WakeWordForegroundService : Service() {
     private var loading = false
     private var destroyed = false
     private var model: Model? = null
-    private var speechService: SpeechService? = null
+    private var micListener: MicListener? = null
+    private var chatting = false
     private var awaitingCommand = false
     private var windowManager: WindowManager? = null
     private var floatingOrb: View? = null
@@ -59,7 +57,7 @@ class WakeWordForegroundService : Service() {
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) { handler.removeCallbacks(resume); handler.post(resume) }
+                override fun onDone(utteranceId: String?) { handler.post { afterSpeech() } }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) { handler.removeCallbacks(resume); handler.post(resume) }
             })
@@ -74,6 +72,7 @@ class WakeWordForegroundService : Service() {
         }
         // Android may refuse a microphone service restarted in the background.
         if (runCatching { startAsForeground() }.isFailure) { stopSelf(); return START_NOT_STICKY }
+        Thread { runCatching { AppIndex.apps(this, true) } }.start()
         startListening()
         return START_STICKY
     }
@@ -206,31 +205,18 @@ class WakeWordForegroundService : Service() {
     }
 
     private fun listenForWakeWord() {
-        if (!listening || awaitingCommand || speechService != null) return
+        if (!listening || awaitingCommand || micListener != null) return
         val loaded = model ?: return
-        try {
-            val recognizer = Recognizer(loaded, SAMPLE_RATE, "[\"hey sam\", \"[unk]\"]")
-            speechService = SpeechService(recognizer, SAMPLE_RATE).also { it.startListening(wakeListener) }
-        } catch (error: Exception) {
+        micListener = MicListener(loaded, { onWake() }, {
+            stopWakeWord()
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
-        }
-    }
-
-    private val wakeListener = object : org.vosk.android.RecognitionListener {
-        override fun onPartialResult(hypothesis: String?) = Unit
-        override fun onResult(hypothesis: String?) {
-            val heard = runCatching { JSONObject(hypothesis.orEmpty()).optString("text") }.getOrDefault("")
-            if ("hey sam" in heard) onWake()
-        }
-        override fun onFinalResult(hypothesis: String?) = Unit
-        override fun onError(exception: Exception?) { stopWakeWord(); handler.postDelayed(resume, 3000L) }
-        override fun onTimeout() = Unit
+        })
     }
 
     private fun stopWakeWord() {
-        speechService?.let { it.stop(); it.shutdown() }
-        speechService = null
+        micListener?.stop()
+        micListener = null
     }
 
     private fun onWake() {
@@ -240,14 +226,15 @@ class WakeWordForegroundService : Service() {
         sendBroadcast(Intent(ACTION_WAKE_WORD).setPackage(packageName))
         showFloatingOrb()
         updateTranscript("Boliye")
-        handler.postDelayed({ listenForCommand() }, 250L)
-        handler.postDelayed(resume, 30_000L)
+        listenForCommand()
     }
 
     private fun listenForCommand() {
         if (!listening || !SpeechRecognizer.isRecognitionAvailable(this)) {
             answer("Speech recognition is not available."); return
         }
+        handler.removeCallbacks(resume)
+        handler.postDelayed(resume, 30_000L)
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
             it.setRecognitionListener(object : RecognitionListener {
@@ -267,6 +254,10 @@ class WakeWordForegroundService : Service() {
                         ?.firstOrNull()?.trim().orEmpty()
                     if (phrase.isBlank()) { handler.post(resume); return }
                     updateTranscript(phrase)
+                    sendBroadcast(Intent(ACTION_HEARD).setPackage(packageName).putExtra(EXTRA_STATUS, phrase))
+                    if (chatting && phrase.lowercase(Locale.ROOT).trim() in setOf("bas", "stop", "bye", "chup", "बस")) {
+                        handler.post(resume); return
+                    }
                     commandRouter.execute(phrase) { result -> answer(result) }
                 }
             })
@@ -274,13 +265,16 @@ class WakeWordForegroundService : Service() {
             it.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L))
         }
     }
 
     /** Shows and speaks a reply, then goes back to silent wake-word listening. */
     private fun answer(result: String) {
         if (!listening) return
+        chatting = commandRouter.lastWasChat
         sendBroadcast(Intent(ACTION_COMMAND_RESULT).setPackage(packageName).putExtra(EXTRA_STATUS, result))
         updateTranscript(result)
         handler.removeCallbacks(resume)
@@ -303,7 +297,15 @@ class WakeWordForegroundService : Service() {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).build()
     }
 
+    /** After a chat reply, listen once more without needing the wake word. */
+    private fun afterSpeech() {
+        if (!listening) return
+        handler.removeCallbacks(resume)
+        if (chatting && awaitingCommand) listenForCommand() else handler.post(resume)
+    }
+
     private val resume: Runnable = Runnable {
+        chatting = false
         speechRecognizer?.destroy()
         speechRecognizer = null
         if (Build.VERSION.SDK_INT >= 26) audioManager().abandonAudioFocusRequest(focus)
@@ -334,12 +336,12 @@ class WakeWordForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.sam.assistant.action.START_LISTENING"
         const val ACTION_STOP = "com.sam.assistant.action.STOP_LISTENING"
+        const val ACTION_HEARD = "com.sam.assistant.action.HEARD"
         const val ACTION_WAKE_WORD = "com.sam.assistant.action.WAKE_WORD"
         const val ACTION_STATUS = "com.sam.assistant.action.LISTENING_STATUS"
         const val ACTION_COMMAND_RESULT = "com.sam.assistant.action.COMMAND_RESULT"
         const val EXTRA_STATUS = "status"
         private const val CHANNEL_ID = "sam_voice_listener"
         private const val NOTIFICATION_ID = 4102
-        private const val SAMPLE_RATE = 16000.0f
     }
 }
