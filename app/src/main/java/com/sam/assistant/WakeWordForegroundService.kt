@@ -42,6 +42,37 @@ class WakeWordForegroundService : Service() {
     private var quietTurns = 0
     /** Until this time, keep the mic open for the answer to Sam's question. */
     private var replyUntil = 0L
+    /** The wake listener stays off until this time, so another sound can play. */
+    private var pausedUntil = 0L
+    private var chargeSound: android.media.MediaPlayer? = null
+    private val power = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (!listening || awaitingCommand || inCall() || !SamSettings.flag(this@WakeWordForegroundService, "sounds_fix")) return
+            pausedUntil = android.os.SystemClock.elapsedRealtime() + 3_000L
+            stopWakeWord()
+            handler.postDelayed({ playChargeSound() }, 300L)
+        }
+    }
+
+    private fun playChargeSound() {
+        if (audioManager().ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        runCatching {
+            val file = java.io.File("/system/media/audio/ui").listFiles().orEmpty()
+                .filter { it.name.contains("charg", true) && !it.name.contains("wireless", true) }
+                .minByOrNull { it.name.length }
+            val uri = file?.let { android.net.Uri.fromFile(it) }
+                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+            chargeSound?.release()
+            chargeSound = android.media.MediaPlayer().apply {
+                setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setDataSource(this@WakeWordForegroundService, uri)
+                prepare()
+                start()
+            }
+        }
+    }
     private var wakeRequested = false
     private var awaitingCommand = false
     private var windowManager: WindowManager? = null
@@ -53,6 +84,8 @@ class WakeWordForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        androidx.core.content.ContextCompat.registerReceiver(this, power,
+            android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         commandRouter = CommandRouter(this)
         tts = Voice.create(this) { status ->
@@ -183,6 +216,7 @@ class WakeWordForegroundService : Service() {
         if (!listening || awaitingCommand || micListener != null || inCall()) return
         val loaded = model ?: return
         if (VoiceId.enrolling) return
+        if (android.os.SystemClock.elapsedRealtime() < pausedUntil) return
         micListener = MicListener(loaded, { _, voice ->
             if (VoiceId.allows(this, voice)) onWake() else { stopWakeWord(); listenForWakeWord() }
         }, {
@@ -240,7 +274,7 @@ class WakeWordForegroundService : Service() {
         stopWakeWord()
         sendBroadcast(Intent(ACTION_WAKE_WORD).setPackage(packageName))
         showFloatingOrb()
-        updateTranscript("Boliye")
+        updateTranscript("…")
         listenForCommand()
     }
 
@@ -255,7 +289,10 @@ class WakeWordForegroundService : Service() {
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
             it.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { orbMode(SamOrbView.Mode.LISTENING) }
+                override fun onReadyForSpeech(params: Bundle?) {
+                    orbMode(SamOrbView.Mode.LISTENING)
+                    if (!chatting) updateTranscript("Boliye")
+                }
                 override fun onBeginningOfSpeech() = Unit
                 override fun onRmsChanged(rmsdB: Float) { orb()?.voice((rmsdB + 2f) / 12f) }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -292,13 +329,15 @@ class WakeWordForegroundService : Service() {
     /** Nothing was understood. In a conversation, give the user one more chance before sleeping. */
     private fun quietTurn(error: Int) {
         val canRetry = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
-            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT
+            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT ||
+            error == SpeechRecognizer.ERROR_AUDIO || error == 11 // server disconnected
         val answering = commandRouter.expectReply && android.os.SystemClock.elapsedRealtime() < replyUntil &&
             error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
-        if (awaitingCommand && (answering || (chatting && canRetry && quietTurns < 1))) {
+        WakeRule.last += " Command listening error $error."
+        if (awaitingCommand && (answering || (canRetry && quietTurns < 1))) {
             quietTurns++
             handler.removeCallbacks(resume)
-            handler.postDelayed({ if (chatting && awaitingCommand) listenForCommand() }, 500L)
+            handler.postDelayed({ if (awaitingCommand) listenForCommand() }, 500L)
         } else resume.run()
     }
 
@@ -392,7 +431,7 @@ class WakeWordForegroundService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
-    override fun onDestroy() { destroyed = true; stopListening(); model?.close(); model = null; hideFloatingOrb(); tts?.stop(); tts?.shutdown(); tts = null; super.onDestroy() }
+    override fun onDestroy() { runCatching { unregisterReceiver(power) }; chargeSound?.release(); destroyed = true; stopListening(); model?.close(); model = null; hideFloatingOrb(); tts?.stop(); tts?.shutdown(); tts = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {

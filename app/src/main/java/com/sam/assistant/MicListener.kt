@@ -98,7 +98,7 @@ class MicListener(
                         .filter { it.optString("word") != "[unk]" }.map { it.optDouble("conf", 0.0) }
                     val text = json.optString("text")
                     if (text.replace("[unk]", "").isNotBlank()) {
-                        WakeRule.last = "Heard \"$text\", sure ${confidences.map { (it * 100).toInt() }}%, loudness $loudest."
+                        WakeRule.last = "Heard \"$text\", sure ${confidences.map { (it * 100).toInt() }}%, loudness $loudest${if (echoCancel) ", music on" else ""}."
                     }
                     if (WakeRule.accepts(text, confidences, loudest)) {
                         phrase = "hey sam"

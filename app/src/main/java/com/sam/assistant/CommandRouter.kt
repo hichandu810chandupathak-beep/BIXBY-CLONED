@@ -239,7 +239,7 @@ class CommandRouter(private val context: Context) {
         val (exact, matches) = findContacts(name)
         when {
             matches.isEmpty() -> respond("$name naam ka contact nahi mila.")
-            exact -> dial(matches[0].second, matches[0].first, respond)
+            exact || matches.size == 1 -> dial(matches[0].second, matches[0].first, respond)
             else -> ask(raw, matches.take(4), respond)
         }
     }
