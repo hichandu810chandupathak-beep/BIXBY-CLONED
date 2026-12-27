@@ -24,7 +24,9 @@ class MicListener(
     private val interrupts: List<String> = emptyList(),
     private val speaker: SpeakerModel? = null,
     /** Also wake on just "Sam". The caller must check the voice. */
-    private val soloName: Boolean = false
+    private val soloName: Boolean = false,
+    /** Use the ordinary microphone source; some phones mute system sounds for the recognition source. */
+    private val plainMic: Boolean = false
 ) {
     @Volatile private var running = true
     private val main = Handler(Looper.getMainLooper())
@@ -43,7 +45,8 @@ class MicListener(
         var solo: Recognizer? = null
         try {
             val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val source = if (echoCancel) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
+            val source = if (echoCancel) MediaRecorder.AudioSource.VOICE_COMMUNICATION else if (plainMic) MediaRecorder.AudioSource.MIC
+                else MediaRecorder.AudioSource.VOICE_RECOGNITION
             val mic = AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, RATE))
             recorder = mic
             check(mic.state == AudioRecord.STATE_INITIALIZED)

@@ -21,7 +21,13 @@ object Voice {
             .sortedBy { it.name }
     }.getOrDefault(emptyList())
 
+    /** Marks sound as an assistant's, so Android 17 and later give it a separate volume slider. */
+    fun attributes(): android.media.AudioAttributes = android.media.AudioAttributes.Builder()
+        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
     fun apply(engine: TextToSpeech, context: Context, text: String) {
+        engine.setAudioAttributes(attributes())
         val locale = SamSettings.speechLocale(context, text)
         val result = engine.setLanguage(locale)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {

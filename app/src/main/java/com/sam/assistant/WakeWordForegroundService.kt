@@ -187,7 +187,8 @@ class WakeWordForegroundService : Service() {
             stopWakeWord()
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
-        }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null, soloName = VoiceId.enrolled(this))
+        }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null, soloName = VoiceId.enrolled(this),
+            plainMic = SamSettings.flag(this, "sounds_fix"))
     }
 
     /** Ringing, a phone call or an internet call. */
@@ -330,7 +331,8 @@ class WakeWordForegroundService : Service() {
     /** Lowers music while Sam speaks. */
     @get:androidx.annotation.RequiresApi(26)
     private val focus: AudioFocusRequest by lazy {
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).build()
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(Voice.attributes()).build()
     }
 
     /** After a reply, listen again without needing the wake word. */

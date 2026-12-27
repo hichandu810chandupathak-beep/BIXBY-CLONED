@@ -99,6 +99,7 @@ class SettingsActivity : Activity() {
         toggle("Spoken replies", "spoken")
         toggle("Keep listening after a reply", "follow_up")
         toggle("Floating orb", "orb")
+        toggle("Keep phone sounds (lock, charging)", "sounds_fix")
 
         section("Music app")
         val apps = listOf("Any installed app" to "") + MediaActions.APPS
@@ -150,7 +151,7 @@ class SettingsActivity : Activity() {
                 if (voice != null) samples.add(voice)
                 if (samples.size < 5) next()
                 else { VoiceId.save(this, samples); status.text = "Saved. Sam now listens for your voice."; stopSampling() }
-            }, { status.text = "Microphone is busy."; stopSampling() }, speaker = speaker)
+            }, { status.text = "Microphone is busy."; stopSampling() }, speaker = speaker, plainMic = SamSettings.flag(this, "sounds_fix"))
         }
         // Give the wake service a moment to release the microphone.
         page.postDelayed({
