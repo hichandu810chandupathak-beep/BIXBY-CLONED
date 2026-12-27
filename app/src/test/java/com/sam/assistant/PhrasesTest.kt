@@ -18,6 +18,15 @@ class PhrasesTest {
         assertNull(Phrases.splitApps("youtube kholo"))
     }
 
+    @Test fun searchAndWeather() {
+        assertEquals("delhi", Phrases.weatherCity("delhi ka mausam kaisa hai"))
+        assertEquals("", Phrases.weatherCity("aaj ka weather batao"))
+        assertNull(Phrases.weatherCity("weather app kholo"))
+        assertEquals("chandrayaan", Phrases.searchQuery("google pe search karke chandrayaan ke batao"))
+        assertNull(Phrases.searchQuery("google kholo"))
+        assertEquals("arijit", Phrases.music("arijit ke gaana search karke sunao")?.query)
+    }
+
     @Test fun musicAndPhoto() {
         assertEquals("kesariya", Phrases.music("kesariya gaana bajao")?.query)
         assertTrue(Phrases.music("meri gym playlist chalao")!!.playlist)

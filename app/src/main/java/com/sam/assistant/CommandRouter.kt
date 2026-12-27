@@ -52,6 +52,16 @@ class CommandRouter(private val context: Context) {
         if (steps.size > 1) runAll(steps, respond) else executeCommand(text, true, respond)
     }
 
+    /** Google-grounded answer if the key allows it, then Wikipedia, then the browser. */
+    private fun search(query: String, hindi: Boolean, respond: (String) -> Unit) {
+        val found = (if (SamSettings.apiKey(context).isNotBlank()) SamBrain.search(context, query, hindi) else null)
+            ?: WebInfo.wikipedia(query, hindi)
+        if (found != null) { fromAi = true; respond(found); return }
+        keepListening = false
+        val url = "https://www.google.com/search?q=" + URLEncoder.encode(query, "UTF-8")
+        launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "Searching the web for: $query", respond)
+    }
+
     private fun runAll(steps: List<String>, respond: (String) -> Unit) {
         val replies = mutableListOf<String>()
         steps.forEachIndexed { index, step ->
@@ -116,6 +126,18 @@ class CommandRouter(private val context: Context) {
             }
         }
         Phrases.music(command)?.let { keepListening = false; MediaActions.play(context, it, respond); return }
+        val hindi = Lang.isHindi(raw)
+        Phrases.weatherCity(command)?.let { spoken ->
+            val city = spoken.ifBlank { SamSettings.city(context) }
+            fromAi = true
+            respond(when {
+                city.isBlank() -> if (hindi) "किस शहर का मौसम? या Settings में अपना शहर डालिए।" else "Which city? You can also set it in Settings."
+                else -> WebInfo.weather(city, hindi)
+                    ?: if (hindi) "$city का मौसम नहीं मिल पाया।" else "I couldn't get the weather for $city."
+            })
+            return
+        }
+        Phrases.searchQuery(command)?.let { search(it, hindi, respond); return }
         if (Phrases.isPhoto(command)) {
             keepListening = false
             val front = command.split(' ').contains("selfie")

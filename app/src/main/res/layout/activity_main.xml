@@ -1,10 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/screen_background">
+
+<ImageView
+    android:id="@+id/homeBackground"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="centerCrop"
+    android:src="@drawable/bg_home"
+    android:importantForAccessibility="no" />
+
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:fitsSystemWindows="true"
-    android:background="@color/screen_background">
+    >
 
     <TextView
         android:layout_width="match_parent"
@@ -63,8 +76,8 @@
             android:paddingStart="12dp"
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
-            android:textColor="#F5F6FA"
-            android:textColorHint="#837D8A"
+            android:textColor="@color/primary_text"
+            android:textColorHint="@color/hint"
             android:textSize="16sp" />
 
         <ImageButton
@@ -76,7 +89,7 @@
             android:contentDescription="Voice input"
             android:padding="11dp"
             android:src="@drawable/ic_mic"
-            android:tint="#FFC857" />
+            android:tint="@color/accent" />
 
         <ImageButton
             android:id="@+id/sendButton"
@@ -90,3 +103,5 @@
             android:tint="#FFFFFF" />
     </LinearLayout>
 </LinearLayout>
+
+</FrameLayout>

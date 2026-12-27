@@ -30,6 +30,9 @@ import androidx.recyclerview.widget.RecyclerView
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var chatAdapter: ChatAdapter
+    private var shownLook = ""
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Look.wrap(base))
+
     private val callPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     private lateinit var messageInput: EditText
     private lateinit var commandRouter: CommandRouter
@@ -54,6 +57,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 scrollChatToBottom()
                 return
             }
+            if (intent?.action == WakeWordForegroundService.ACTION_HUSH ||
+                intent?.action == WakeWordForegroundService.ACTION_WAKE_WORD) tts?.stop()
             val message = when (intent?.action) {
                 WakeWordForegroundService.ACTION_WAKE_WORD -> "Wake word detected. Say your command."
                 WakeWordForegroundService.ACTION_STATUS,
@@ -70,6 +75,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        shownLook = Look.mode(this)
         window.statusBarColor = getColor(R.color.system_bar)
         window.navigationBarColor = getColor(R.color.system_bar)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -90,6 +96,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val filter = IntentFilter().apply {
             addAction(WakeWordForegroundService.ACTION_WAKE_WORD)
             addAction(WakeWordForegroundService.ACTION_HEARD)
+            addAction(WakeWordForegroundService.ACTION_HUSH)
             addAction(WakeWordForegroundService.ACTION_STATUS)
             addAction(WakeWordForegroundService.ACTION_COMMAND_RESULT)
         }
@@ -173,6 +180,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         findViewById<RecyclerView>(R.id.chatRecyclerView).scrollToPosition(chatAdapter.itemCount - 1)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (shownLook != Look.mode(this)) { recreate(); return }
+        val background = findViewById<android.widget.ImageView>(R.id.homeBackground)
+        val own = java.io.File(filesDir, "home_bg")
+        if (own.exists()) background.setImageURI(null).also { background.setImageURI(Uri.fromFile(own)) }
+        else background.setImageResource(R.drawable.bg_home)
+    }
+
     override fun onDestroy() {
         try { unregisterReceiver(voiceReceiver) } catch (_: IllegalArgumentException) { }
         tts?.stop()
@@ -181,15 +197,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onDestroy()
     }
 
+    /** Kept outside the adapter so the chat survives a theme change. */
+    private companion object { val messages = mutableListOf<Pair<String, Boolean>>() }
+
     private class ChatAdapter : RecyclerView.Adapter<ChatAdapter.MessageViewHolder>() {
-        private val messages = mutableListOf<Pair<String, Boolean>>()
         fun addMessage(message: String, mine: Boolean = false) {
             messages.add(message to mine); notifyItemInserted(messages.lastIndex)
         }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MessageViewHolder {
             val textView = TextView(parent.context).apply {
                 textSize = 16f
-                setTextColor(android.graphics.Color.WHITE)
+                setTextColor(parent.context.getColor(R.color.primary_text))
                 setPadding(16, 11, 16, 11)
                 background = parent.context.getDrawable(R.drawable.bg_chat_bubble)
                 layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -199,7 +217,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         override fun onBindViewHolder(holder: MessageViewHolder, position: Int) { val (text, mine) = messages[position]
             holder.message.text = text
-            holder.message.background.mutate().setTint(android.graphics.Color.parseColor(if (mine) "#7A2E4E" else "#242229"))
+            holder.message.background.mutate().setTint(holder.message.context.getColor(if (mine) R.color.bubble_me else R.color.bubble_sam))
             (holder.message.layoutParams as RecyclerView.LayoutParams).marginStart =
                 if (mine) (holder.message.resources.displayMetrics.density * 56).toInt() else 0
         }

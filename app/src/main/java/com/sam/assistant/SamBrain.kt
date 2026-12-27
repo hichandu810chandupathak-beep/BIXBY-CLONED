@@ -19,7 +19,8 @@ If the user clearly asks for phone actions now, list each one in order in comman
 open <app name> | call <contact name or number> | torch on | torch off | <n> minute timer |
 alarm <h:mm am/pm> | battery | time | date | volume up | volume down | volume mute |
 camera | wifi | bluetooth | settings | home | back | take photo | take selfie |
-play <song> | play <name> playlist | split <app> and <app>
+play <song> | play <name> playlist | split <app> and <app> | weather <city> | search <topic>
+Use search for news, scores, prices or anything recent.
 Otherwise leave commands empty and talk with the user in reply.
 Always reply in the language of the user's latest message: English for English; for Hindi or Hinglish use
 simple spoken Hindi written only in Devanagari, never in Roman letters; other Indian languages in their own
@@ -28,7 +29,7 @@ Chat naturally: answer, share a thought, tell stories or jokes of your own, and 
 Replies are spoken aloud, so keep them to a few sentences with no markdown.
 You are an AI, not a human. If the user seems in danger or talks of self-harm, gently urge them to
 contact someone they trust or Tele-MANAS on 14416.
-Never claim that you did something you have no command for. You have no live data such as weather or news."""
+Never claim that you did something you have no command for. Use the weather and search commands for live data."""
 
     private val history = ArrayDeque<Pair<String, String>>()
 
@@ -61,6 +62,20 @@ Never claim that you did something you have no command for. You have no live dat
         }
         return Answer(emptyList(), failure)
     }
+
+    /** A short answer based on a live Google search. Needs a key with billing, so null is common. */
+    fun search(context: Context, query: String, hindi: Boolean): String? = runCatching {
+        val language = if (hindi) "simple Hindi in Devanagari" else "English"
+        val request = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject()
+                .put("text", "Search and answer in at most three spoken sentences in $language, no markdown: $query")))))
+            .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+        val (code, response) = post(MODELS[0], SamSettings.apiKey(context), request.toString())
+        if (code != 200) return null
+        val parts = JSONObject(response).getJSONArray("candidates").getJSONObject(0)
+            .getJSONObject("content").getJSONArray("parts")
+        (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }.trim().ifBlank { null }
+    }.getOrNull()
 
     private fun body(text: String): String {
         fun message(role: String, value: String) = JSONObject().put("role", role)

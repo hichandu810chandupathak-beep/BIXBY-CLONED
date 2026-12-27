@@ -46,9 +46,34 @@ object Phrases {
         if (words.any { it in setOf("kholo", "open", "खोलो") }) return null
         if (!playFirst && !(words.any { it in nouns } && words.any { it in verbs })) return null
         val filler = nouns + verbs + setOf("do", "karo", "kar", "meri", "mera", "mere", "my", "koi", "ek", "please",
-            "se", "from", "wala", "on", "par", "pe", "spotify", "youtube", "yt")
+            "se", "from", "wala", "search", "karke", "ke", "google", "sunayen", "सर्च", "करके", "सुनाओ", "on", "par", "pe", "spotify", "youtube", "yt")
         return Music(words.filterNot { it in filler }.joinToString(" "), "playlist" in words,
             "youtube" in words || "yt" in words)
+    }
+
+    /** The city asked about ("" if none was said), or null when this is not a weather question. */
+    fun weatherCity(text: String): String? {
+        val words = text.split(' ')
+        val topic = setOf("weather", "mausam", "temperature", "taapman", "मौसम", "तापमान")
+        if (words.none { it in topic }) return null
+        if (words.any { it in setOf("open", "kholo", "app") }) return null
+        val filler = topic + setOf("ka", "ki", "ke", "kya", "hai", "kaisa", "kaisi", "batao", "btao", "bataiye", "in", "me",
+            "mein", "of", "the", "what", "s", "is", "how", "today", "aaj", "kal", "tomorrow", "abhi", "tell", "about",
+            "google", "pe", "par", "search", "karke", "kar", "karo", "mujhe", "please", "like", "right", "now",
+            "का", "की", "कैसा", "है", "आज", "कल", "अभी", "बताओ", "में", "क्या")
+        return words.filterNot { it in filler }.joinToString(" ")
+    }
+
+    /** What to look up, or null when this is not a search request. */
+    fun searchQuery(text: String): String? {
+        val words = text.split(' ')
+        val search = words.any { it in setOf("search", "सर्च", "khojo", "खोजो") } ||
+            ("google" in words && words.any { it in setOf("pe", "par", "karke", "kar") })
+        if (!search || words.any { it in setOf("kholo", "open") }) return null
+        val filler = setOf("search", "google", "pe", "par", "on", "karke", "kar", "ke", "karo", "batao", "btao",
+            "bataiye", "tell", "me", "about", "for", "please", "and", "sunao", "ko", "mujhe", "kya", "k", "khojo",
+            "सर्च", "करके", "करो", "बताओ", "गूगल", "पर", "खोजो", "मुझे")
+        return words.filterNot { it in filler }.joinToString(" ").takeIf { it.isNotBlank() }
     }
 
     fun isPhoto(text: String): Boolean {

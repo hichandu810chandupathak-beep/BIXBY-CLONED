@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="screen_background">#121114</color>
-    <color name="system_bar">#121114</color>
-    <color name="primary_text">#FAF7F2</color>
-    <color name="secondary_text">#A8A2AE</color>
-    <color name="accent">#FFC857</color>
+    <color name="screen_background">#F7F3EE</color>
+    <color name="system_bar">#F7F3EE</color>
+    <color name="primary_text">#1D1A22</color>
+    <color name="secondary_text">#625C6B</color>
+    <color name="accent">#9A5B00</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_stroke">#E4DCD2</color>
+    <color name="bubble_me">#F6D9A8</color>
+    <color name="bubble_sam">#FFFFFF</color>
+    <color name="hint">#8B8494</color>
 </resources>

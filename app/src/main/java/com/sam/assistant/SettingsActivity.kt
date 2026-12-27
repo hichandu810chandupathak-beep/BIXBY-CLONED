@@ -2,7 +2,6 @@ package com.sam.assistant
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -24,7 +23,10 @@ import android.widget.Toast
 class SettingsActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var key: EditText
+    private lateinit var city: EditText
     private var tts: TextToSpeech? = null
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Look.wrap(base))
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +37,27 @@ class SettingsActivity : Activity() {
             addView(page)
         })
         text("Settings", 26f, R.color.primary_text)
+
+        section("Appearance")
+        val modes = listOf("Follow phone" to "system", "Light" to "light", "Dark" to "dark")
+        spinner(modes.map { it.first }, modes.indexOfFirst { it.second == Look.mode(this) }) {
+            SamSettings.put(this, "theme", modes[it].second); recreate()
+        }
+        button("Choose my own home background") {
+            runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_IMAGE) }
+        }
+        button("Use Sam's background") { java.io.File(filesDir, "home_bg").delete() }
+
+        section("Weather")
+        city = EditText(this).apply {
+            hint = "Your city"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(SamSettings.city(this@SettingsActivity))
+            setTextColor(getColor(R.color.primary_text))
+            setHintTextColor(getColor(R.color.secondary_text))
+        }
+        page.addView(city)
 
         section("Language")
         val languages = SamSettings.LANGUAGES
@@ -151,7 +174,7 @@ class SettingsActivity : Activity() {
             var last = start
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    (view as? TextView)?.setTextColor(Color.parseColor("#FAF7F2"))
+                    (view as? TextView)?.setTextColor(getColor(R.color.primary_text))
                     if (position != last) { last = position; onPick(position) }
                 }
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -164,6 +187,23 @@ class SettingsActivity : Activity() {
             .onFailure { Toast.makeText(this, "Not available on this phone.", Toast.LENGTH_SHORT).show() }
     }
 
-    override fun onPause() { SamSettings.put(this, "api_key", key.text.toString().trim()); super.onPause() }
+    override fun onPause() {
+        SamSettings.put(this, "api_key", key.text.toString().trim())
+        SamSettings.put(this, "city", city.text.toString().trim())
+        super.onPause()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val picked = data?.data ?: return
+        if (requestCode != PICK_IMAGE || resultCode != RESULT_OK) return
+        runCatching {
+            contentResolver.openInputStream(picked)!!.use { input ->
+                java.io.File(filesDir, "home_bg").outputStream().use { input.copyTo(it) }
+            }
+        }.onSuccess { Toast.makeText(this, "Background saved.", Toast.LENGTH_SHORT).show() }
+    }
+
+    private companion object { const val PICK_IMAGE = 7 }
     override fun onDestroy() { tts?.shutdown(); super.onDestroy() }
 }

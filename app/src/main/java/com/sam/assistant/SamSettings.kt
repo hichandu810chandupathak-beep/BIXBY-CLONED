@@ -16,6 +16,7 @@ object SamSettings {
     fun language(context: Context): String = prefs(context).getString("language", "en-IN") ?: "en-IN"
     fun apiKey(context: Context): String = prefs(context).getString("api_key", "").orEmpty()
     fun voice(context: Context, language: String): String = prefs(context).getString("voice_$language", "").orEmpty()
+    fun city(context: Context): String = prefs(context).getString("city", "").orEmpty()
     fun musicApp(context: Context): String = prefs(context).getString("music_app", "").orEmpty()
     fun speed(context: Context): Float = prefs(context).getFloat("speed", 1f)
     fun pitch(context: Context): Float = prefs(context).getFloat("pitch", 1f)

@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.EditText
 import androidx.activity.ComponentActivity
 class WelcomeActivity : ComponentActivity() {
+ override fun attachBaseContext(base: android.content.Context){super.attachBaseContext(Look.wrap(base))}
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   val prefs=getSharedPreferences("sam_setup",MODE_PRIVATE)

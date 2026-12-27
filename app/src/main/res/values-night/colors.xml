@@ -5,4 +5,9 @@
     <color name="primary_text">#FAF7F2</color>
     <color name="secondary_text">#A8A2AE</color>
     <color name="accent">#FFC857</color>
+    <color name="surface">#1C1B20</color>
+    <color name="surface_stroke">#35323C</color>
+    <color name="bubble_me">#7A2E4E</color>
+    <color name="bubble_sam">#242229</color>
+    <color name="hint">#837D8A</color>
 </resources>

@@ -57,7 +57,7 @@ class WakeWordForegroundService : Service() {
         tts = Voice.create(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) { handler.post { orbMode(SamOrbView.Mode.SPEAKING) } }
+                override fun onStart(utteranceId: String?) { handler.post { orbMode(SamOrbView.Mode.SPEAKING); listenForInterrupt() } }
                 override fun onDone(utteranceId: String?) { handler.post { afterSpeech() } }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) { handler.removeCallbacks(resume); handler.post(resume) }
@@ -75,11 +75,21 @@ class WakeWordForegroundService : Service() {
         if (runCatching { startAsForeground() }.isFailure) { stopSelf(); return START_NOT_STICKY }
         Thread { runCatching { AppIndex.apps(this, true) } }.start()
         startListening()
+        handler.removeCallbacks(watch)
+        handler.postDelayed(watch, 1000L)
+        if (intent?.action == ACTION_HUSH) interrupt(false)
         if (intent?.action == ACTION_ASSIST) {
-            if (model != null) onWake() else wakeRequested = true
+            when {
+                awaitingCommand -> interrupt(true)
+                model != null -> onWake()
+                else -> wakeRequested = true
+            }
         }
         return START_STICKY
     }
+
+    private fun serviceAction(code: Int, name: String) = PendingIntent.getService(this, code,
+        Intent(this, WakeWordForegroundService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
 
     private fun startAsForeground() {
         val pending = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
@@ -88,6 +98,8 @@ class WakeWordForegroundService : Service() {
             .setSmallIcon(R.drawable.ic_mic).setContentTitle("Sam voice listening")
             .setContentText("Say “Hey Sam”. Tap to open.")
             .setContentIntent(pending).setOngoing(true).setSilent(true)
+            .addAction(0, "Boliye", serviceAction(2, ACTION_ASSIST))
+            .addAction(0, "Chup", serviceAction(3, ACTION_HUSH))
             .addAction(0, "Stop", PendingIntent.getService(this, 1,
                 Intent(this, WakeWordForegroundService::class.java).setAction(ACTION_STOP),
                 PendingIntent.FLAG_IMMUTABLE))
@@ -108,6 +120,7 @@ class WakeWordForegroundService : Service() {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(34) }
             view.findViewById<View>(R.id.floatingOrbCore).setOnClickListener {
+                if (tts?.isSpeaking == true) { interrupt(false); return@setOnClickListener }
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }
             view.findViewById<TextView>(R.id.orbDismiss).setOnClickListener { hideFloatingOrb() }
@@ -213,13 +226,48 @@ class WakeWordForegroundService : Service() {
     }
 
     private fun listenForWakeWord() {
-        if (!listening || awaitingCommand || micListener != null) return
+        if (!listening || awaitingCommand || micListener != null || inCall()) return
         val loaded = model ?: return
         micListener = MicListener(loaded, { onWake() }, {
             stopWakeWord()
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
-        })
+        }, audioManager().isMusicActive)
+    }
+
+    /** Ringing, a phone call or an internet call. */
+    private fun inCall() = audioManager().mode != AudioManager.MODE_NORMAL
+
+    /** Once a second: stay out of calls, and switch echo cancelling when sound starts or stops. */
+    private val watch: Runnable = object : Runnable {
+        override fun run() {
+            if (!listening) return
+            if (inCall()) {
+                if (awaitingCommand) { tts?.stop(); resume.run() }
+                stopWakeWord()
+            } else if (!awaitingCommand) {
+                val current = micListener
+                if (current != null && current.echoCancel != audioManager().isMusicActive) stopWakeWord()
+                listenForWakeWord()
+            }
+            handler.postDelayed(this, 1000L)
+        }
+    }
+
+    /** While Sam is talking, "Hey Sam" or "Sam stop" cuts it off. */
+    private fun listenForInterrupt() {
+        val loaded = model ?: return
+        if (!listening || !awaitingCommand || inCall()) return
+        stopWakeWord()
+        micListener = MicListener(loaded, { heard -> interrupt(heard == "hey sam") }, { stopWakeWord() },
+            true, listOf("hey sam", "sam stop", "stop sam"))
+    }
+
+    private fun interrupt(listenAgain: Boolean) {
+        stopWakeWord()
+        tts?.stop()
+        sendBroadcast(Intent(ACTION_HUSH).setPackage(packageName))
+        if (listenAgain && awaitingCommand) listenForCommand() else resume.run()
     }
 
     private fun stopWakeWord() {
@@ -241,8 +289,10 @@ class WakeWordForegroundService : Service() {
         if (!listening || !SpeechRecognizer.isRecognitionAvailable(this)) {
             answer("Speech recognition is not available."); return
         }
+        stopWakeWord()
         handler.removeCallbacks(resume)
         handler.postDelayed(resume, 30_000L)
+        if (Build.VERSION.SDK_INT >= 26) audioManager().requestAudioFocus(hearing)
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
             it.setRecognitionListener(object : RecognitionListener {
@@ -261,6 +311,7 @@ class WakeWordForegroundService : Service() {
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
                     if (phrase.isBlank()) { handler.post(resume); return }
+                    abandonHearing()
                     updateTranscript(phrase)
                     sendBroadcast(Intent(ACTION_HEARD).setPackage(packageName).putExtra(EXTRA_STATUS, phrase))
                     if (chatting && phrase.lowercase(Locale.ROOT).trim() in setOf("bas", "stop", "bye", "chup", "ruko", "thank you", "shukriya", "बस", "रुको")) {
@@ -297,6 +348,15 @@ class WakeWordForegroundService : Service() {
 
     private fun audioManager() = getSystemService(AUDIO_SERVICE) as AudioManager
 
+    @get:androidx.annotation.RequiresApi(26)
+    private val hearing: AudioFocusRequest by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).build()
+    }
+
+    private fun abandonHearing() {
+        if (Build.VERSION.SDK_INT >= 26) audioManager().abandonAudioFocusRequest(hearing)
+    }
+
     /** Lowers music while Sam speaks. */
     @get:androidx.annotation.RequiresApi(26)
     private val focus: AudioFocusRequest by lazy {
@@ -306,6 +366,7 @@ class WakeWordForegroundService : Service() {
     /** After a reply, listen again without needing the wake word. */
     private fun afterSpeech() {
         if (!listening || !awaitingCommand) return
+        stopWakeWord()
         handler.removeCallbacks(resume)
         if (Build.VERSION.SDK_INT >= 26) audioManager().abandonAudioFocusRequest(focus)
         // Keep the conversation open until the user stays silent; never listen over playing media.
@@ -316,6 +377,8 @@ class WakeWordForegroundService : Service() {
 
     private val resume: Runnable = Runnable {
         chatting = false
+        stopWakeWord()
+        abandonHearing()
         speechRecognizer?.destroy()
         speechRecognizer = null
         if (Build.VERSION.SDK_INT >= 26) audioManager().abandonAudioFocusRequest(focus)
@@ -332,6 +395,7 @@ class WakeWordForegroundService : Service() {
         stopWakeWord()
         speechRecognizer?.destroy()
         speechRecognizer = null
+        abandonHearing()
     }
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
@@ -347,6 +411,7 @@ class WakeWordForegroundService : Service() {
         const val ACTION_START = "com.sam.assistant.action.START_LISTENING"
         const val ACTION_STOP = "com.sam.assistant.action.STOP_LISTENING"
         const val ACTION_ASSIST = "com.sam.assistant.action.ASSIST_NOW"
+        const val ACTION_HUSH = "com.sam.assistant.action.HUSH"
         const val ACTION_HEARD = "com.sam.assistant.action.HEARD"
         const val ACTION_WAKE_WORD = "com.sam.assistant.action.WAKE_WORD"
         const val ACTION_STATUS = "com.sam.assistant.action.LISTENING_STATUS"
