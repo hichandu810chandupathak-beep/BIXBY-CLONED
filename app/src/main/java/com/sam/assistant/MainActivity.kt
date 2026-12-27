@@ -35,6 +35,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private val callPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     private lateinit var messageInput: EditText
+    /** The file to send with the next message, as type and contents. */
+    private var attachment: Pair<String, ByteArray>? = null
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) attach(uri)
+    }
     private lateinit var commandRouter: CommandRouter
     private var listeningRequested = false
     private var tts: TextToSpeech? = null
@@ -88,6 +93,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         chatAdapter = ChatAdapter()
         list.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         list.adapter = chatAdapter
+        findViewById<ImageButton>(R.id.attachButton).setOnClickListener {
+            filePicker.launch(arrayOf("image/*", "application/pdf", "text/*", "audio/*", "video/*"))
+        }
         findViewById<ImageButton>(R.id.sendButton).setOnClickListener { sendMessage() }
         findViewById<ImageButton>(R.id.micButton).setOnClickListener { toggleVoiceListening() }
         messageInput.setOnEditorActionListener { _, actionId, _ ->
@@ -161,12 +169,55 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun attach(uri: Uri) {
+        val mime = contentResolver.getType(uri).orEmpty()
+        Thread {
+            // Read one byte more than the limit, so a large file is refused without loading it all.
+            val data = runCatching {
+                contentResolver.openInputStream(uri)!!.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    while (out.size() <= MAX_FILE) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        out.write(buffer, 0, count)
+                    }
+                    out.toByteArray()
+                }
+            }.getOrNull()
+            runOnUiThread {
+                if (data == null || mime.isBlank() || data.size > MAX_FILE) {
+                    chatAdapter.addMessage("Ye file nahi le sakta. 10 MB tak ki photo, PDF, text, audio ya video chuno.")
+                } else {
+                    attachment = mime to data
+                    chatAdapter.addMessage("File lag gayi. Ab apna sawaal likh kar bhejo.")
+                }
+                scrollChatToBottom()
+            }
+        }.start()
+    }
+
+    private fun sendFile(question: String, mime: String, data: ByteArray) {
+        chatAdapter.addMessage("Ruko, dekh raha hoon…")
+        scrollChatToBottom()
+        val app = applicationContext
+        Thread {
+            val words = question.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ")
+            val answer = if (mime.startsWith("image/") && Phrases.creation(words) == "image")
+                Pictures.create(app, question, mime, data)
+            else if (SamSettings.apiKey(app).isBlank()) "Pehle Settings me Gemini key daalo."
+            else SamBrain.askAbout(app, question, mime, data)
+            runOnUiThread { chatAdapter.addMessage(answer); scrollChatToBottom(); speak(answer) }
+        }.start()
+    }
+
     private fun sendMessage() {
         val message = messageInput.text.toString().trim()
         if (message.isEmpty()) return
         chatAdapter.addMessage(message, true)
         messageInput.text.clear()
         scrollChatToBottom()
+        attachment?.let { (mime, data) -> attachment = null; sendFile(message, mime, data); return }
         commandRouter.execute(message) { response ->
             runOnUiThread {
                 if (response.isBlank()) return@runOnUiThread
@@ -200,6 +251,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     /** Messages are kept outside the adapter so the chat survives a theme change. */
     companion object {
+        private const val MAX_FILE = 10 * 1024 * 1024
         private val messages = mutableListOf<Pair<String, Boolean>>()
         /** True while this screen is shown; the orb stays away then. */
         @Volatile var visible = false

@@ -172,6 +172,12 @@ class CommandRouter(private val context: Context) {
         val hint = music != null && useBrain && !music.playlist && music.query.split(' ').size >= 4 &&
             SamSettings.apiKey(context).isNotBlank() && hasInternet()
         if (music != null && !hint) { keepListening = false; MediaActions.play(context, music, respond); return }
+        Phrases.creation(command)?.let {
+            keepListening = false
+            fromAi = true
+            respond(if (it == "video") "Video banana abhi Sam me nahi hai." else Pictures.create(context, raw))
+            return
+        }
         val hindi = Lang.isHindi(raw)
         Phrases.weatherCity(command)?.let { spoken ->
             val city = spoken.ifBlank { SamSettings.city(context) }

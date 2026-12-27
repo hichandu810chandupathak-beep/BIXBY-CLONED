@@ -68,6 +68,55 @@ Never claim that you did something you have no command for. Use the weather and 
         return Answer(emptyList(), failure)
     }
 
+    /** Answers a question about an attached file. It never runs phone commands. */
+    fun askAbout(context: Context, question: String, mime: String, data: ByteArray): String {
+        val request = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+            .put(file(mime, data))
+            .put(JSONObject().put("text", "Answer in the user's language, in plain text without markdown. " + question)))))
+        var failure = "AI se jawab nahi mila."
+        for (model in MODELS) {
+            val answer = runCatching {
+                val (code, response) = post(model, SamSettings.apiKey(context), request.toString(), 60_000)
+                if (code != 200) { failure = "AI error $code. " + message(response); null }
+                else (0 until parts(response).length()).joinToString("") { parts(response).getJSONObject(it).optString("text") }.trim()
+            }.getOrNull()
+            if (!answer.isNullOrBlank()) return answer
+        }
+        return failure
+    }
+
+    class Picture(val data: ByteArray?, val mime: String, val error: String)
+
+    /** Makes a picture, or changes the attached one. Google only allows this on keys with billing. */
+    fun image(context: Context, prompt: String, mime: String? = null, data: ByteArray? = null): Picture = runCatching {
+        val input = JSONArray()
+        if (mime != null && data != null) input.put(file(mime, data))
+        input.put(JSONObject().put("text", prompt))
+        val request = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", input)))
+        val (code, response) = post("gemini-3.1-flash-image", SamSettings.apiKey(context), request.toString(), 90_000)
+        if (code != 200) {
+            val why = if (code == 429 || code == 403) "Photo banane ke liye Gemini key par paid billing chahiye."
+                else "Photo nahi ban payi. Error $code. " + message(response)
+            return Picture(null, "", why)
+        }
+        val output = parts(response)
+        for (i in 0 until output.length()) {
+            val inline = output.getJSONObject(i).optJSONObject("inlineData") ?: continue
+            return Picture(android.util.Base64.decode(inline.getString("data"), android.util.Base64.DEFAULT),
+                inline.optString("mimeType", "image/png"), "")
+        }
+        Picture(null, "", "AI ne photo nahi banayi. Kuchh aur likh kar try karo.")
+    }.getOrElse { Picture(null, "", "AI se connect nahi ho paya. Internet check karo.") }
+
+    private fun file(mime: String, data: ByteArray) = JSONObject().put("inlineData", JSONObject().put("mimeType", mime)
+        .put("data", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)))
+
+    private fun parts(response: String) = JSONObject(response).getJSONArray("candidates").getJSONObject(0)
+        .getJSONObject("content").getJSONArray("parts")
+
+    private fun message(response: String) =
+        runCatching { JSONObject(response).getJSONObject("error").getString("message") }.getOrDefault("").take(160)
+
     /** A short answer based on a live Google search. Needs a key with billing, so null is common. */
     fun search(context: Context, query: String, hindi: Boolean): String? = runCatching {
         val language = if (hindi) "simple Hindi in Devanagari" else "English"
@@ -97,13 +146,13 @@ Never claim that you did something you have no command for. Use the weather and 
             .toString()
     }
 
-    private fun post(model: String, key: String, body: String): Pair<Int, String> {
+    private fun post(model: String, key: String, body: String, timeout: Int = 15_000): Pair<Int, String> {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 8_000
-            connection.readTimeout = 15_000
+            connection.readTimeout = timeout
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("x-goog-api-key", key)

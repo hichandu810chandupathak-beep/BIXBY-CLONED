@@ -64,6 +64,19 @@ object Phrases {
         return words.filterNot { it in filler }.joinToString(" ")
     }
 
+    /** "image" or "video" when the user asks Sam to create one, otherwise null. */
+    fun creation(text: String): String? {
+        val words = text.split(' ')
+        fun has(vararg options: String) = options.any { it in words }
+        if (!has("banao", "bana", "banado", "banaiye", "generate", "create", "बनाओ", "बना") &&
+            words.firstOrNull() !in setOf("draw", "make")) return null
+        return when {
+            has("video", "वीडियो") -> "video"
+            has("photo", "image", "picture", "tasveer", "फोटो", "तस्वीर", "इमेज") -> "image"
+            else -> null
+        }
+    }
+
     /** True when the results should be shown on screen instead of spoken. */
     fun wantsToSee(text: String) = text.split(' ').any { it in showWords }
 

@@ -27,6 +27,13 @@ class ContactMatchTest {
         assertEquals(ContactMatch.Answer.Other, ContactMatch.read("haan", two))
     }
 
+    @Test fun creating() {
+        assertEquals("image", Phrases.creation("ek sher ki photo banao"))
+        assertEquals("video", Phrases.creation("ek video banao"))
+        assertEquals(null, Phrases.creation("photo lo"))
+        assertEquals(null, Phrases.creation("chai kaise banao"))
+    }
+
     @Test fun showOrTell() {
         assertTrue(Phrases.wantsToSee("cricket score search karke dikhao"))
         assertFalse(Phrases.wantsToSee("cricket score search karke batao"))

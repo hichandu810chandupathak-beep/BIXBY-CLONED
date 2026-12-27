@@ -40,6 +40,8 @@ class WakeWordForegroundService : Service() {
     private var chatting = false
     /** Times in a row nothing was said to Sam during a conversation. */
     private var quietTurns = 0
+    /** Until this time, keep the mic open for the answer to Sam's question. */
+    private var replyUntil = 0L
     private var wakeRequested = false
     private var awaitingCommand = false
     private var windowManager: WindowManager? = null
@@ -291,10 +293,12 @@ class WakeWordForegroundService : Service() {
     private fun quietTurn(error: Int) {
         val canRetry = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
             error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT
-        if (chatting && awaitingCommand && canRetry && quietTurns < 1) {
+        val answering = commandRouter.expectReply && android.os.SystemClock.elapsedRealtime() < replyUntil &&
+            error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+        if (awaitingCommand && (answering || (chatting && canRetry && quietTurns < 1))) {
             quietTurns++
             handler.removeCallbacks(resume)
-            handler.postDelayed({ if (chatting && awaitingCommand) listenForCommand() }, 300L)
+            handler.postDelayed({ if (chatting && awaitingCommand) listenForCommand() }, 500L)
         } else resume.run()
     }
 
@@ -348,6 +352,7 @@ class WakeWordForegroundService : Service() {
     /** Sam's own voice can still count as playing for a moment, so wait a little before giving up. */
     private fun listenAgain(tries: Int) {
         if (!awaitingCommand) return
+        if (tries == 0) replyUntil = android.os.SystemClock.elapsedRealtime() + 20_000L
         when {
             !chatting -> resume.run()
             commandRouter.expectReply || !audioManager().isMusicActive -> listenForCommand()
