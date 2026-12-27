@@ -4,8 +4,7 @@ SetLogLevel(-1)
 model, spk = Model("vosk-model-small-en-in-0.4"), SpkModel("vosk-model-spk-0.4")
 random.seed(1)
 DECOYS = ["hey some","hey ram","hey siri","hello","hey sally","hey sham","hey man","say something"]
-GRAMMARS = {"plain": ["sam","hey sam"] + DECOYS,
-            "alikes": ["sam","hey sam"] + DECOYS + ["some","same","come","son","ham","some water"]}
+GRAMMARS = {"sad": ["sam","hey sam"] + DECOYS + ["some","same","come","son","ham","some water","sad","exam"]}
 cache = {}
 def tts(text, who):
     if (text, who) not in cache:
@@ -51,7 +50,7 @@ pos = [(s, mic(tts("Sam.", s), p)) for s in prints for p in PEAKS]
 neg = [(s, t, mic(tts(t, s), 4000)) for s in list(prints)[::2] for t in NEG]
 for name, g in GRAMMARS.items():
     P = [(s, run(g, a)) for s, a in pos]; N = [(s, t, run(g, a)) for s, t, a in neg]
-    for conf in [0.8, 0.9, 0.97]:
+    for conf in [0.9]:
         rec = [next(hits(r, "sam", conf), "no") for _, r in P]
         heard = sum(not isinstance(v, str) for v in rec)
         fw = [t for _, t, r in N if not isinstance(next(hits(r, "sam", conf), "no"), str)]
