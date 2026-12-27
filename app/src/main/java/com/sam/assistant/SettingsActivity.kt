@@ -73,6 +73,24 @@ class SettingsActivity : Activity() {
         slider("Pitch", "pitch", SamSettings.pitch(this))
         button("Test voice") { say("नमस्ते, मैं सैम हूँ।", true); say("Hello, I am Sam.", false) }
 
+        section("Only my voice")
+        val status = text(if (VoiceId.enrolled(this)) "On: your voice is saved." else "Off: anyone can say Hey Sam.",
+            14f, R.color.secondary_text)
+        button("Record my voice (say Hey Sam 5 times)") { enroll(status) }
+        button("Turn voice match off") { VoiceId.forget(this); status.text = "Off: anyone can say Hey Sam." }
+        text("Strictness (left is stricter)", 14f, R.color.primary_text)
+        page.addView(SeekBar(this).apply {
+            max = 40
+            progress = ((VoiceId.limit(context) - 0.35f) * 100).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) SamSettings.put(context, "voice_limit", 0.35f + progress / 100f)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+            })
+        })
+
         section("Behaviour")
         toggle("Spoken replies", "spoken")
         toggle("Keep listening after a reply", "follow_up")
@@ -106,6 +124,42 @@ class SettingsActivity : Activity() {
         section("About")
         button("Welcome page") { open(Intent(this, WelcomeActivity::class.java).putExtra(WelcomeActivity.EXTRA_PREVIEW, true)) }
         text("Sam\nDesigned and developed by Chandan Pathak", 14f, R.color.secondary_text)
+    }
+
+    private var wakeModel: org.vosk.Model? = null
+    private var sampler: MicListener? = null
+
+    private fun enroll(status: TextView) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            status.text = "Allow the microphone first."; return
+        }
+        stopSampling()
+        VoiceId.enrolling = true
+        status.text = "Getting ready…"
+        val samples = mutableListOf<FloatArray>()
+        fun next() {
+            val model = wakeModel ?: return
+            val speaker = VoiceId.model(this) ?: run { status.text = "Voice model did not load."; stopSampling(); return }
+            status.text = "Say “Hey Sam” (${samples.size + 1} of 5), then pause."
+            sampler = MicListener(model, { _, voice ->
+                sampler?.stop(); sampler = null
+                if (voice != null) samples.add(voice)
+                if (samples.size < 5) next()
+                else { VoiceId.save(this, samples); status.text = "Saved. Sam now listens for your voice."; stopSampling() }
+            }, { status.text = "Microphone is busy."; stopSampling() }, speaker = speaker)
+        }
+        // Give the wake service a moment to release the microphone.
+        page.postDelayed({
+            if (!VoiceId.enrolling) return@postDelayed
+            if (wakeModel != null) next()
+            else org.vosk.android.StorageService.unpack(this, "model-en-in", "model",
+                { wakeModel = it; if (VoiceId.enrolling) next() }, { status.text = "Model did not load." })
+        }, 1500L)
+    }
+
+    private fun stopSampling() {
+        sampler?.stop(); sampler = null
+        VoiceId.enrolling = false
     }
 
     private fun showVoices(box: LinearLayout) {
@@ -188,6 +242,7 @@ class SettingsActivity : Activity() {
     }
 
     override fun onPause() {
+        stopSampling()
         SamSettings.put(this, "api_key", key.text.toString().trim())
         SamSettings.put(this, "city", city.text.toString().trim())
         super.onPause()

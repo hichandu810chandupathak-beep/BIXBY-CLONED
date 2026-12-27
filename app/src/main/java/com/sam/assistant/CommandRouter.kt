@@ -125,7 +125,17 @@ class CommandRouter(private val context: Context) {
                 launchIntent(Intent(Settings.ACTION_SETTINGS), "Opening Settings.", respond); return
             }
         }
-        Phrases.music(command)?.let { keepListening = false; MediaActions.play(context, it, respond); return }
+        if (Phrases.asksDeveloper(command)) {
+            fromAi = true
+            respond(if (Lang.isHindi(raw)) "मुझे चंदन पाठक ने डेवलप किया है।" else "Sam was developed by Chandan Pathak.")
+            return
+        }
+        Phrases.mediaControl(command)?.let { keepListening = false; MediaActions.control(context, it, respond); return }
+        val music = Phrases.music(command)
+        // A long description of a song is a hint: let the AI work out which song is meant.
+        val hint = music != null && useBrain && !music.playlist && music.query.split(' ').size >= 4 &&
+            SamSettings.apiKey(context).isNotBlank() && hasInternet()
+        if (music != null && !hint) { keepListening = false; MediaActions.play(context, music, respond); return }
         val hindi = Lang.isHindi(raw)
         Phrases.weatherCity(command)?.let { spoken ->
             val city = spoken.ifBlank { SamSettings.city(context) }
@@ -152,7 +162,7 @@ class CommandRouter(private val context: Context) {
         val appName = extractAppName(raw)
         val several = brain && Phrases.hasJoiner(command)
         if (!several && appName != null && launchApp(appName, respond)) return
-        if (launchApp(command, respond, exactOnly = true)) return
+        if (!hint && launchApp(command, respond, exactOnly = true)) return
         if (brain) {
             val answer = SamBrain.ask(context, raw)
             val actions = answer.commands

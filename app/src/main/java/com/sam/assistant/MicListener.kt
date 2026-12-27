@@ -10,16 +10,19 @@ import android.os.Looper
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
+import org.vosk.SpeakerModel
 import kotlin.math.abs
 
-/** Wake-word loop with software gain so that a quiet voice is still heard. */
+/** Wake-word loop. Strict by default: a finished, confident and audible "hey sam" from the owner. */
 class MicListener(
     private val model: Model,
-    private val onWake: (String) -> Unit,
+    private val onWake: (String, FloatArray?) -> Unit,
     private val onError: () -> Unit,
     /** True while the phone is playing sound, to remove that sound from the microphone. */
     val echoCancel: Boolean = false,
-    private val phrases: List<String> = listOf("hey sam")
+    /** Set to stop Sam while it talks: these react at once, without the strict checks. */
+    private val interrupts: List<String> = emptyList(),
+    private val speaker: SpeakerModel? = null
 ) {
     @Volatile private var running = true
     private val main = Handler(Looper.getMainLooper())
@@ -38,35 +41,56 @@ class MicListener(
         try {
             val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val source = if (echoCancel) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
-            val mic = AudioRecord(source, RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, RATE))
+            val mic = AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, RATE))
             recorder = mic
             check(mic.state == AudioRecord.STATE_INITIALIZED)
             if (echoCancel && AcousticEchoCanceler.isAvailable()) {
                 canceler = AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true }
             }
-            val grammar = (phrases + "[unk]").joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
+            // Similar sounding phrases are listed so they are recognised as themselves, not as "hey sam".
+            val grammar = (listOf("hey sam") + interrupts + WakeRule.DECOYS + "[unk]")
+                .joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
             val speech = Recognizer(model, RATE.toFloat(), grammar)
             recognizer = speech
+            speech.setWords(true)
+            speaker?.let { speech.setSpeakerModel(it) }
             mic.startRecording()
             val buffer = ShortArray(RATE / 10)
             var gain = 1f
+            var loudest = 0
             while (running) {
                 val count = mic.read(buffer, 0, buffer.size)
                 if (count < 0) error("Microphone read failed")
                 if (count == 0) continue
                 var peak = 1
                 for (i in 0 until count) peak = maxOf(peak, abs(buffer[i].toInt()))
-                // Boost quiet speech, but leave near-silence alone.
-                val wanted = if (peak > 250) (16000f / peak).coerceIn(1f, 8f) else 1f
+                loudest = maxOf(loudest, peak)
+                // Boost quiet speech only; room noise stays as it is.
+                val wanted = if (peak > WakeRule.MIN_PEAK) (14000f / peak).coerceIn(1f, 6f) else 1f
                 gain += (wanted - gain) * if (wanted < gain) 1f else 0.3f
                 for (i in 0 until count) buffer[i] = (buffer[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
-                val json = if (speech.acceptWaveForm(buffer, count)) speech.result else speech.partialResult
-                val parsed = JSONObject(json)
-                val heard = parsed.optString("text") + " " + parsed.optString("partial")
-                val phrase = phrases.firstOrNull { it in heard }
+
+                val finished = speech.acceptWaveForm(buffer, count)
+                val json = JSONObject(if (finished) speech.result else speech.partialResult)
+                var phrase: String? = null
+                var voice: FloatArray? = null
+                if (interrupts.isNotEmpty()) {
+                    val heard = json.optString("text") + " " + json.optString("partial")
+                    phrase = (listOf("hey sam") + interrupts).firstOrNull { it in heard }
+                } else if (finished) {
+                    val words = json.optJSONArray("result")
+                    val confidences = (0 until (words?.length() ?: 0)).map { words!!.getJSONObject(it) }
+                        .filter { it.optString("word") != "[unk]" }.map { it.optDouble("conf", 0.0) }
+                    if (WakeRule.accepts(json.optString("text"), confidences, loudest)) {
+                        phrase = "hey sam"
+                        voice = json.optJSONArray("spk")?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+                    }
+                }
+                if (finished) loudest = 0
                 if (phrase != null) {
-                    if (running) main.post { if (running) onWake(phrase) }
+                    val found = phrase
+                    val print = voice
+                    if (running) main.post { if (running) onWake(found, print) }
                     break
                 }
             }

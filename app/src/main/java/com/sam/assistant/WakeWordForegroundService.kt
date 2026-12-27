@@ -22,15 +22,12 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
-import android.view.Gravity
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import java.util.Locale
-import kotlin.math.abs
 
 class WakeWordForegroundService : Service() {
     private var speechRecognizer: SpeechRecognizer? = null
@@ -110,84 +107,37 @@ class WakeWordForegroundService : Service() {
     }
 
     private fun showFloatingOrb() {
-        if (floatingOrb != null || !SamSettings.flag(this, "orb") || !Settings.canDrawOverlays(this)) return
+        if (floatingOrb != null || MainActivity.visible || !SamSettings.flag(this, "orb")) return
+        // The accessibility overlay stays visible over every app, so prefer it.
+        val accessibility = AssistantAccessibilityService.instance
+        if (accessibility == null && !Settings.canDrawOverlays(this)) return
         try {
+            val host: android.content.Context = accessibility ?: this
+            val manager = host.getSystemService(WINDOW_SERVICE) as WindowManager
             val view = LayoutInflater.from(this).inflate(R.layout.layout_floating_orb, null)
-            val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                else WindowManager.LayoutParams.TYPE_PHONE
-            val params = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(34) }
+            val type = when {
+                accessibility != null -> WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                Build.VERSION.SDK_INT >= 26 -> WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                else -> WindowManager.LayoutParams.TYPE_PHONE
+            }
+            val params = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+                PixelFormat.TRANSLUCENT).apply { dimAmount = 0.35f }
+            if (Build.VERSION.SDK_INT >= 31 && manager.isCrossWindowBlurEnabled) {
+                params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                params.blurBehindRadius = 60
+            } else params.dimAmount = 0.7f
+            // Tapping the blurred area closes Sam.
+            view.setOnClickListener { interrupt(false) }
             view.findViewById<View>(R.id.floatingOrbCore).setOnClickListener {
-                if (tts?.isSpeaking == true) { interrupt(false); return@setOnClickListener }
-                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                if (tts?.isSpeaking == true) interrupt(false)
             }
-            view.findViewById<TextView>(R.id.orbDismiss).setOnClickListener { hideFloatingOrb() }
-            makeOrbDraggable(view, params)
-            windowManager?.addView(view, params)
+            manager.addView(view, params)
             floatingOrb = view
+            windowManager = manager
         } catch (_: Exception) { floatingOrb = null }
-    }
-
-    private fun makeOrbDraggable(view: View, params: WindowManager.LayoutParams) {
-        val orb = view.findViewById<View>(R.id.floatingOrbCore)
-        val dismiss = view.findViewById<TextView>(R.id.orbDismiss)
-        var downX = 0f
-        var downY = 0f
-        var originX = 0
-        var originY = 0
-        var moved = false
-        var held = false
-        val longPress = Runnable {
-            held = true
-            dismiss.visibility = View.VISIBLE
-            updateTranscript("Drag down to the X to close")
-        }
-        dismiss.setOnClickListener { hideFloatingOrb() }
-        orb.setOnTouchListener { touched, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    originX = params.x
-                    originY = params.y
-                    moved = false
-                    held = false
-                    handler.postDelayed(longPress, 500L)
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - downX).toInt()
-                    val dy = (event.rawY - downY).toInt()
-                    if (abs(dx) > dp(7) || abs(dy) > dp(7)) {
-                        moved = true
-                        handler.removeCallbacks(longPress)
-                    }
-                    if (held || moved) {
-                        params.x = originX + dx
-                        params.y = originY - dy
-                        runCatching { windowManager?.updateViewLayout(view, params) }
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPress)
-                    val droppedAtBottom = held && event.rawY >= resources.displayMetrics.heightPixels - dp(145)
-                    if (droppedAtBottom) {
-                        hideFloatingOrb()
-                    } else {
-                        dismiss.visibility = View.GONE
-                        if (!moved && !held) touched.performClick()
-                        params.x = 0
-                        params.y = dp(34)
-                        runCatching { windowManager?.updateViewLayout(view, params) }
-                    }
-                    true
-                }
-                else -> true
-            }
-        }
     }
 
     private fun orb() = floatingOrb?.findViewById<SamOrbView>(R.id.floatingOrbCore)
@@ -228,11 +178,14 @@ class WakeWordForegroundService : Service() {
     private fun listenForWakeWord() {
         if (!listening || awaitingCommand || micListener != null || inCall()) return
         val loaded = model ?: return
-        micListener = MicListener(loaded, { onWake() }, {
+        if (VoiceId.enrolling) return
+        micListener = MicListener(loaded, { _, voice ->
+            if (VoiceId.allows(this, voice)) onWake() else { stopWakeWord(); listenForWakeWord() }
+        }, {
             stopWakeWord()
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
-        }, audioManager().isMusicActive)
+        }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null)
     }
 
     /** Ringing, a phone call or an internet call. */
@@ -242,7 +195,8 @@ class WakeWordForegroundService : Service() {
     private val watch: Runnable = object : Runnable {
         override fun run() {
             if (!listening) return
-            if (inCall()) {
+            if (VoiceId.enrolling) stopWakeWord()
+            else if (inCall()) {
                 if (awaitingCommand) { tts?.stop(); resume.run() }
                 stopWakeWord()
             } else if (!awaitingCommand) {
@@ -259,8 +213,8 @@ class WakeWordForegroundService : Service() {
         val loaded = model ?: return
         if (!listening || !awaitingCommand || inCall()) return
         stopWakeWord()
-        micListener = MicListener(loaded, { heard -> interrupt(heard == "hey sam") }, { stopWakeWord() },
-            true, listOf("hey sam", "sam stop", "stop sam"))
+        micListener = MicListener(loaded, { heard, _ -> interrupt(heard == "hey sam") }, { stopWakeWord() },
+            true, listOf("sam stop", "stop sam"))
     }
 
     private fun interrupt(listenAgain: Boolean) {

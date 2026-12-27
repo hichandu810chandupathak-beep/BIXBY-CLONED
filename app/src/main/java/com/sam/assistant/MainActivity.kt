@@ -197,8 +197,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onDestroy()
     }
 
-    /** Kept outside the adapter so the chat survives a theme change. */
-    private companion object { val messages = mutableListOf<Pair<String, Boolean>>() }
+    /** Messages are kept outside the adapter so the chat survives a theme change. */
+    companion object {
+        private val messages = mutableListOf<Pair<String, Boolean>>()
+        /** True while this screen is shown; the orb stays away then. */
+        @Volatile var visible = false
+    }
+
+    override fun onStart() { super.onStart(); visible = true }
+    override fun onStop() { visible = false; super.onStop() }
 
     private class ChatAdapter : RecyclerView.Adapter<ChatAdapter.MessageViewHolder>() {
         fun addMessage(message: String, mine: Boolean = false) {

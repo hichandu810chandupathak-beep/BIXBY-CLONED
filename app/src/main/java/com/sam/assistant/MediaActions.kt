@@ -19,6 +19,25 @@ object MediaActions {
         "Samsung Music" to "com.sec.android.app.music"
     )
 
+    /** Sends a headphone-button style command to whatever is playing. */
+    private fun key(context: Context, code: Int) {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    fun control(context: Context, action: String, respond: (String) -> Unit) {
+        val (code, message) = when (action) {
+            "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE to "Gaana rok diya."
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT to "Agla gaana."
+            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS to "Pichla gaana."
+            else -> KeyEvent.KEYCODE_MEDIA_PLAY to "Gaana chalu kiya."
+        }
+        // Music paused for listening resumes by itself, so send the key just after that.
+        Handler(Looper.getMainLooper()).postDelayed({ key(context, code) }, 500L)
+        respond(message)
+    }
+
     fun play(context: Context, music: Phrases.Music, respond: (String) -> Unit) {
         val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -30,14 +49,18 @@ object MediaActions {
         val installed = APPS.map { it.second }
             .filter { context.packageManager.getLaunchIntentForPackage(it) != null }
         // A spoken app wins, then the one chosen in Settings, otherwise any installed app.
-        val preferred = if (music.preferYouTube) "com.google.android.apps.youtube.music"
-            else SamSettings.musicApp(context)
+        // YouTube Music is the most reliable at starting the exact song that was asked for.
+        val youTube = "com.google.android.apps.youtube.music"
+        val preferred = if (music.preferYouTube) youTube
+            else SamSettings.musicApp(context).ifBlank { if (music.query.isNotBlank()) youTube else "" }
+        // Stop the old track first, so it is not mistaken for the new one.
+        if (music.query.isNotBlank()) key(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
         val order = installed.shuffled().sortedBy { if (it == preferred) 0 else 1 }
         val what = music.query.ifBlank { "music" }
         for (app in order + listOf<String?>(null)) {
             if (runCatching { context.startActivity(Intent(intent).setPackage(app)) }.isSuccess) {
                 respond("$what chalane ke liye bhej diya.")
-                if (app != null) ensurePlaying(context.applicationContext, app)
+                if (app != null) ensurePlaying(context.applicationContext, app, music.query)
                 return
             }
         }
@@ -47,18 +70,18 @@ object MediaActions {
             .onFailure { respond("Koi music app nahi mila.") }
     }
 
-    /** If nothing is playing after a while, press Play on screen, then fall back to the media key. */
-    private fun ensurePlaying(context: Context, app: String) {
+    /** If nothing is playing after a while, choose the requested song or press Play on screen. */
+    private fun ensurePlaying(context: Context, app: String, query: String) {
         val handler = Handler(Looper.getMainLooper())
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         handler.postDelayed({
-            if (!audio.isMusicActive) AssistantAccessibilityService.instance?.tapPlay(app)
-        }, 5000L)
-        handler.postDelayed({
-            if (!audio.isMusicActive) {
-                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
-                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+            if (!audio.isMusicActive) AssistantAccessibilityService.instance?.let {
+                if (query.isBlank()) it.tapPlay(app) else it.tapResult(app, query)
             }
+        }, 5000L)
+        // The media key resumes the previous track, so it is only right when no song was named.
+        if (query.isBlank()) handler.postDelayed({
+            if (!audio.isMusicActive) key(context, KeyEvent.KEYCODE_MEDIA_PLAY)
         }, 8000L)
     }
 }

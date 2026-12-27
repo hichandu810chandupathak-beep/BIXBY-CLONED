@@ -76,6 +76,27 @@ object Phrases {
         return words.filterNot { it in filler }.joinToString(" ").takeIf { it.isNotBlank() }
     }
 
+    /** "pause", "resume", "next" or "previous" for the music that is playing. */
+    fun mediaControl(text: String): String? {
+        val words = text.split(' ').toSet()
+        fun has(vararg options: String) = options.any { it in words }
+        val music = has("gana", "gaana", "gaane", "song", "music", "गाना", "गाने", "म्यूजिक")
+        if (!music && text !in setOf("pause", "resume", "next", "previous", "pause karo")) return null
+        return when {
+            has("band", "roko", "rok", "stop", "pause", "बंद", "रोको", "रोक") -> "pause"
+            has("next", "agla", "अगला") -> "next"
+            has("previous", "pichla", "पिछला") -> "previous"
+            has("resume") -> "resume"
+            else -> null
+        }
+    }
+
+    fun asksDeveloper(text: String): Boolean {
+        val aboutSam = Regex("(?:^| )(sam|tum|tumhe|tumhein|you|your|aap|aapko|सैम|तुम|तुम्हें|आपको)(?: |$)").containsMatchIn(text)
+        val maker = Regex("developer|developed|creator|created|made you|kisne banaya|किसने बनाया|डेवलपर").containsMatchIn(text)
+        return aboutSam && maker
+    }
+
     fun isPhoto(text: String): Boolean {
         val words = text.split(' ')
         if ("selfie" in words) return words.none { it in setOf("kholo", "dikhao") }

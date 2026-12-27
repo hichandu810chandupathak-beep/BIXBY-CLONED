@@ -70,3 +70,26 @@ val fetchVoskModel by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(fetchVoskModel) }
+
+// Speaker model for the optional "only my voice" check (Apache 2.0, about 13 MB).
+val spkName = "vosk-model-spk-0.4"
+val spkDir = file("src/main/assets/model-spk")
+val fetchSpeakerModel by tasks.registering {
+    outputs.dir(spkDir)
+    onlyIf { !spkDir.resolve("uuid").exists() }
+    doLast {
+        val zip = layout.buildDirectory.file("$spkName.zip").get().asFile
+        zip.parentFile.mkdirs()
+        uri("https://alphacephei.com/vosk/models/$spkName.zip").toURL().openStream().use { input ->
+            zip.outputStream().use { input.copyTo(it) }
+        }
+        copy {
+            from(zipTree(zip))
+            into(spkDir)
+            eachFile { path = path.substringAfter('/') }
+            includeEmptyDirs = false
+        }
+        spkDir.resolve("uuid").writeText(spkName)
+    }
+}
+tasks.named("preBuild") { dependsOn(fetchSpeakerModel) }
