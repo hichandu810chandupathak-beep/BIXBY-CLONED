@@ -66,7 +66,7 @@ class MicListener(
                 for (i in 0 until count) peak = maxOf(peak, abs(buffer[i].toInt()))
                 loudest = maxOf(loudest, peak)
                 // Boost quiet speech only; room noise stays as it is.
-                val wanted = if (peak > WakeRule.MIN_PEAK) (14000f / peak).coerceIn(1f, 6f) else 1f
+                val wanted = if (peak > WakeRule.MIN_PEAK) (14000f / peak).coerceIn(1f, 8f) else 1f
                 gain += (wanted - gain) * if (wanted < gain) 1f else 0.3f
                 for (i in 0 until count) buffer[i] = (buffer[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
 
@@ -81,7 +81,11 @@ class MicListener(
                     val words = json.optJSONArray("result")
                     val confidences = (0 until (words?.length() ?: 0)).map { words!!.getJSONObject(it) }
                         .filter { it.optString("word") != "[unk]" }.map { it.optDouble("conf", 0.0) }
-                    if (WakeRule.accepts(json.optString("text"), confidences, loudest)) {
+                    val text = json.optString("text")
+                    if (text.replace("[unk]", "").isNotBlank()) {
+                        WakeRule.last = "Heard \"$text\", sure ${confidences.map { (it * 100).toInt() }}%, loudness $loudest."
+                    }
+                    if (WakeRule.accepts(text, confidences, loudest)) {
                         phrase = "hey sam"
                         voice = json.optJSONArray("spk")?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
                     }

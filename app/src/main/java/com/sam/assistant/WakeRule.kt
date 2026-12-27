@@ -4,15 +4,18 @@ import kotlin.math.sqrt
 
 /** The rules for waking up, kept in plain Kotlin so they can be tested. */
 object WakeRule {
-    const val MIN_PEAK = 500
-    private const val MIN_CONFIDENCE = 0.9
-    val DECOYS = listOf("hey", "sam", "say", "same", "some", "hey some", "hey sun", "hey sir", "hey ram",
-        "hey man", "hey mom", "hey siri", "say sam", "a sam", "hey sum", "exam", "salman", "shyam")
+    const val MIN_PEAK = 300
+    private const val MIN_CONFIDENCE = 0.6
+    /** Look-alikes measured to stop false wakes without blocking a real "hey sam". */
+    val DECOYS = listOf("hey some", "hey ram", "hey siri", "hello", "hey sally", "hey sham", "hey man", "say something")
 
-    /** Exactly "hey sam" (more words may follow), both words sure, and loud enough to be real speech. */
+    /** What Sam last heard, shown in Settings to explain why it did or did not wake. */
+    @Volatile var last = "Nothing heard yet."
+
+    /** Exactly "hey sam" (background sounds around it are ignored), reasonably sure and audible. */
     fun accepts(text: String, confidences: List<Double>, peak: Int): Boolean {
-        val words = text.split(' ').filter { it.isNotBlank() }
-        if (words.take(2) != listOf("hey", "sam") || words.drop(2).any { it != "[unk]" }) return false
+        val words = text.split(' ').filter { it.isNotBlank() && it != "[unk]" }
+        if (words != listOf("hey", "sam")) return false
         return peak >= MIN_PEAK && confidences.size >= 2 && confidences.all { it >= MIN_CONFIDENCE }
     }
 

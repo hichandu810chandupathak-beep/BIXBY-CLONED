@@ -11,8 +11,8 @@ class WakeRuleTest {
         assertTrue(WakeRule.accepts("hey sam", sure, 3000))
         assertTrue(WakeRule.accepts("hey sam [unk]", sure, 3000))
         assertFalse(WakeRule.accepts("hey some", sure, 3000))
-        assertFalse(WakeRule.accepts("[unk] hey sam", sure, 3000))
-        assertFalse(WakeRule.accepts("hey sam", listOf(1.0, 0.6), 3000))
+        assertTrue(WakeRule.accepts("[unk] hey sam", sure, 400))
+        assertFalse(WakeRule.accepts("hey sam", listOf(1.0, 0.4), 3000))
         assertFalse(WakeRule.accepts("hey sam", sure, 100))
     }
 

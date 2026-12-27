@@ -91,6 +91,10 @@ class SettingsActivity : Activity() {
             })
         })
 
+        section("Wake word check")
+        val heard = text(WakeRule.last, 13f, R.color.secondary_text)
+        button("Show what Sam last heard") { heard.text = WakeRule.last }
+
         section("Behaviour")
         toggle("Spoken replies", "spoken")
         toggle("Keep listening after a reply", "follow_up")

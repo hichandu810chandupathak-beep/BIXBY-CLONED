@@ -35,6 +35,11 @@ object VoiceId {
     /** Everyone is accepted until the owner records a voice sample. */
     fun allows(context: Context, voice: FloatArray?): Boolean {
         val owner = saved(context) ?: return true
-        return voice != null && WakeRule.distance(owner, voice) <= limit(context)
+        if (voice == null) { WakeRule.last += " Voice could not be checked."; return false }
+        val distance = WakeRule.distance(owner, voice)
+        val allowed = distance <= limit(context)
+        WakeRule.last += " Voice difference %.2f, limit %.2f: %s.".format(distance, limit(context),
+            if (allowed) "accepted" else "rejected")
+        return allowed
     }
 }
