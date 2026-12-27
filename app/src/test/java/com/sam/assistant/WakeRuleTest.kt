@@ -16,6 +16,13 @@ class WakeRuleTest {
         assertFalse(WakeRule.accepts("hey sam", sure, 100))
     }
 
+    @Test fun samAlone() {
+        assertTrue(WakeRule.acceptsSolo("sam", listOf(0.95), 2000))
+        assertFalse(WakeRule.acceptsSolo("sam", listOf(0.7), 2000))
+        assertFalse(WakeRule.acceptsSolo("[unk] sam", listOf(1.0, 1.0), 2000))
+        assertFalse(WakeRule.acceptsSolo("same", listOf(1.0), 2000))
+    }
+
     @Test fun voiceDistance() {
         assertEquals(0f, WakeRule.distance(floatArrayOf(1f, 2f), floatArrayOf(2f, 4f)), 0.001f)
         assertEquals(1f, WakeRule.distance(floatArrayOf(1f, 0f), floatArrayOf(0f, 1f)), 0.001f)

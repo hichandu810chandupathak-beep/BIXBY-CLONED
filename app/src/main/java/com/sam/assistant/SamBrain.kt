@@ -8,7 +8,7 @@ import java.net.URL
 
 /** Online intelligence and conversation through the Gemini API, using the user's own key. */
 object SamBrain {
-    data class Answer(val commands: List<String>, val reply: String)
+    data class Answer(val commands: List<String>, val reply: String, val silent: Boolean = false)
 
     private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
@@ -27,6 +27,9 @@ Otherwise leave commands empty and talk with the user in reply.
 Always reply in the language of the user's latest message: English for English; for Hindi or Hinglish use
 simple spoken Hindi written only in Devanagari, never in Roman letters; other Indian languages in their own
 script. Do not use emojis.
+You may politely decline or disagree, like a person would. If the words are clearly not meant for you (people
+talking to each other, TV noise) or the user just ends the talk and needs no reply, return
+{"commands":[],"reply":"","silent":true}.
 Chat naturally: answer, share a thought, tell stories or jokes of your own, and ask a follow-up when it fits.
 Replies are spoken aloud, so keep them to a few sentences with no markdown.
 You are an AI, not a human. If the user seems in danger or talks of self-harm, gently urge them to
@@ -57,7 +60,7 @@ Never claim that you did something you have no command for. Use the weather and 
                 while (history.size > 10) history.removeFirst()
                 val list = json.optJSONArray("commands")
                 val actions = (0 until (list?.length() ?: 0)).map { list!!.optString(it).trim() }.filter { it.isNotEmpty() }
-                return Answer(actions, json.optString("reply").trim())
+                return Answer(actions, json.optString("reply").trim(), json.optBoolean("silent"))
             } catch (error: Exception) {
                 failure = "AI se connect nahi ho paya. Internet check karo."
             }

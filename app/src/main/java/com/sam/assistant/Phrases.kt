@@ -64,6 +64,11 @@ object Phrases {
         return words.filterNot { it in filler }.joinToString(" ")
     }
 
+    /** True when the results should be shown on screen instead of spoken. */
+    fun wantsToSee(text: String) = text.split(' ').any { it in showWords }
+
+    private val showWords = setOf("dikhao", "dikha", "dikhaye", "dikhaiye", "show", "दिखाओ", "दिखा", "दिखाइए")
+
     /** What to look up, or null when this is not a search request. */
     fun searchQuery(text: String): String? {
         val words = text.split(' ')
@@ -72,7 +77,7 @@ object Phrases {
         if (!search || words.any { it in setOf("kholo", "open") }) return null
         val filler = setOf("search", "google", "pe", "par", "on", "karke", "kar", "ke", "karo", "batao", "btao",
             "bataiye", "tell", "me", "about", "for", "please", "and", "sunao", "ko", "mujhe", "kya", "k", "khojo",
-            "सर्च", "करके", "करो", "बताओ", "गूगल", "पर", "खोजो", "मुझे")
+            "सर्च", "करके", "करो", "बताओ", "गूगल", "पर", "खोजो", "मुझे", "do") + showWords
         return words.filterNot { it in filler }.joinToString(" ").takeIf { it.isNotBlank() }
     }
 

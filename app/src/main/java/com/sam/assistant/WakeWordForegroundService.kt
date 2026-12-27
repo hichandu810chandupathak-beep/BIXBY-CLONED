@@ -38,6 +38,8 @@ class WakeWordForegroundService : Service() {
     private var model: Model? = null
     private var micListener: MicListener? = null
     private var chatting = false
+    /** Times in a row nothing was said to Sam during a conversation. */
+    private var quietTurns = 0
     private var wakeRequested = false
     private var awaitingCommand = false
     private var windowManager: WindowManager? = null
@@ -185,7 +187,7 @@ class WakeWordForegroundService : Service() {
             stopWakeWord()
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
-        }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null)
+        }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null, soloName = VoiceId.enrolled(this))
     }
 
     /** Ringing, a phone call or an internet call. */
@@ -256,7 +258,7 @@ class WakeWordForegroundService : Service() {
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() { orbMode(SamOrbView.Mode.THINKING) }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                override fun onError(error: Int) { handler.post(resume) }
+                override fun onError(error: Int) { handler.post { quietTurn(error) } }
                 override fun onPartialResults(partialResults: Bundle?) {
                     partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         ?.let { text -> updateTranscript(text) }
@@ -264,7 +266,7 @@ class WakeWordForegroundService : Service() {
                 override fun onResults(results: Bundle?) {
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
-                    if (phrase.isBlank()) { handler.post(resume); return }
+                    if (phrase.isBlank()) { handler.post { quietTurn(SpeechRecognizer.ERROR_NO_MATCH) }; return }
                     abandonHearing()
                     updateTranscript(phrase)
                     sendBroadcast(Intent(ACTION_HEARD).setPackage(packageName).putExtra(EXTRA_STATUS, phrase))
@@ -284,10 +286,24 @@ class WakeWordForegroundService : Service() {
         }
     }
 
+    /** Nothing was understood. In a conversation, give the user one more chance before sleeping. */
+    private fun quietTurn(error: Int) {
+        val canRetry = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT
+        if (chatting && awaitingCommand && canRetry && quietTurns < 1) {
+            quietTurns++
+            handler.removeCallbacks(resume)
+            handler.postDelayed({ if (chatting && awaitingCommand) listenForCommand() }, 300L)
+        } else resume.run()
+    }
+
     /** Shows and speaks a reply, then goes back to silent wake-word listening. */
     private fun answer(result: String) {
         if (!listening) return
-        chatting = commandRouter.keepListening && SamSettings.flag(this, "follow_up")
+        chatting = commandRouter.expectReply || (commandRouter.keepListening && SamSettings.flag(this, "follow_up"))
+        // Sam chose to stay quiet: keep listening for a little, without speaking.
+        if (result.isBlank()) { handler.removeCallbacks(resume); quietTurn(SpeechRecognizer.ERROR_NO_MATCH); return }
+        quietTurns = 0
         sendBroadcast(Intent(ACTION_COMMAND_RESULT).setPackage(packageName).putExtra(EXTRA_STATUS, result))
         updateTranscript(result)
         handler.removeCallbacks(resume)
@@ -324,13 +340,24 @@ class WakeWordForegroundService : Service() {
         handler.removeCallbacks(resume)
         if (Build.VERSION.SDK_INT >= 26) audioManager().abandonAudioFocusRequest(focus)
         // Keep the conversation open until the user stays silent; never listen over playing media.
-        handler.postDelayed({
-            if (chatting && awaitingCommand && !audioManager().isMusicActive) listenForCommand() else resume.run()
-        }, 400L)
+        handler.postDelayed({ listenAgain(0) }, 400L)
+    }
+
+    /** Sam's own voice can still count as playing for a moment, so wait a little before giving up. */
+    private fun listenAgain(tries: Int) {
+        if (!awaitingCommand) return
+        when {
+            !chatting -> resume.run()
+            commandRouter.expectReply || !audioManager().isMusicActive -> listenForCommand()
+            tries < 10 -> handler.postDelayed({ listenAgain(tries + 1) }, 200L)
+            else -> resume.run()
+        }
     }
 
     private val resume: Runnable = Runnable {
         chatting = false
+        quietTurns = 0
+        commandRouter.cancelPending()
         stopWakeWord()
         abandonHearing()
         speechRecognizer?.destroy()

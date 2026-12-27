@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         scrollChatToBottom()
         commandRouter.execute(message) { response ->
             runOnUiThread {
+                if (response.isBlank()) return@runOnUiThread
                 chatAdapter.addMessage(response)
                 scrollChatToBottom()
                 speak(response)

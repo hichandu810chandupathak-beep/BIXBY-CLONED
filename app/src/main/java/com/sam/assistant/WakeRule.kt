@@ -9,6 +9,15 @@ object WakeRule {
     /** Look-alikes measured to stop false wakes without blocking a real "hey sam". */
     val DECOYS = listOf("hey some", "hey ram", "hey siri", "hello", "hey sally", "hey sham", "hey man", "say something")
 
+    /** For the second listener that allows just "Sam": words that sound like it, so they are not taken for it. */
+    val SOLO_GRAMMAR = listOf("sam", "hey sam") + DECOYS +
+        listOf("some", "same", "come", "son", "ham", "some water", "sad", "exam")
+    private const val SOLO_CONFIDENCE = 0.9
+
+    /** Just "Sam", said on its own: no other words or speech around it. Only used with voice match on. */
+    fun acceptsSolo(text: String, confidences: List<Double>, peak: Int): Boolean =
+        text.trim() == "sam" && peak >= MIN_PEAK && confidences.size == 1 && confidences[0] >= SOLO_CONFIDENCE
+
     /** What Sam last heard, shown in Settings to explain why it did or did not wake. */
     @Volatile var last = "Nothing heard yet."
 

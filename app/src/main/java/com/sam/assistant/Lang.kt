@@ -4,7 +4,7 @@ package com.sam.assistant
 object Lang {
     private val hindiWords = setOf("karo", "kholo", "khol", "kya", "hai", "hain", "mera", "meri", "mujhe", "tum", "aap",
         "ko", "se", "aur", "chalao", "bajao", "lagao", "batao", "sunao", "kitne", "baje", "nahi", "badhao",
-        "band", "kam", "kaise", "ho", "kaun", "gaana", "gana", "lo", "abhi", "aaj")
+        "band", "kam", "kaise", "haan", "nahi", "dikhao", "ho", "kaun", "gaana", "gana", "lo", "abhi", "aaj")
 
     fun isHindi(text: String): Boolean = text.any { it in '\u0900'..'\u097F' } ||
         text.lowercase().split(Regex("[^a-z]+")).any { it in hindiWords }

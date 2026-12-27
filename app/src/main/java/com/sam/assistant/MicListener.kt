@@ -22,7 +22,9 @@ class MicListener(
     val echoCancel: Boolean = false,
     /** Set to stop Sam while it talks: these react at once, without the strict checks. */
     private val interrupts: List<String> = emptyList(),
-    private val speaker: SpeakerModel? = null
+    private val speaker: SpeakerModel? = null,
+    /** Also wake on just "Sam". The caller must check the voice. */
+    private val soloName: Boolean = false
 ) {
     @Volatile private var running = true
     private val main = Handler(Looper.getMainLooper())
@@ -38,6 +40,7 @@ class MicListener(
         var recorder: AudioRecord? = null
         var recognizer: Recognizer? = null
         var canceler: AcousticEchoCanceler? = null
+        var solo: Recognizer? = null
         try {
             val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val source = if (echoCancel) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
@@ -54,10 +57,19 @@ class MicListener(
             recognizer = speech
             speech.setWords(true)
             speaker?.let { speech.setSpeakerModel(it) }
+            // A separate listener, so that "hey sam" is recognised exactly as before.
+            if (soloName && speaker != null) {
+                solo = Recognizer(model, RATE.toFloat(), (WakeRule.SOLO_GRAMMAR + "[unk]")
+                    .joinToString(prefix = "[", postfix = "]") { "\"$it\"" }).apply {
+                    setWords(true)
+                    setSpeakerModel(speaker)
+                }
+            }
             mic.startRecording()
             val buffer = ShortArray(RATE / 10)
             var gain = 1f
             var loudest = 0
+            var soloLoudest = 0
             while (running) {
                 val count = mic.read(buffer, 0, buffer.size)
                 if (count < 0) error("Microphone read failed")
@@ -87,10 +99,24 @@ class MicListener(
                     }
                     if (WakeRule.accepts(text, confidences, loudest)) {
                         phrase = "hey sam"
-                        voice = json.optJSONArray("spk")?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+                        voice = speakerPrint(json)
                     }
                 }
                 if (finished) loudest = 0
+                soloLoudest = maxOf(soloLoudest, peak)
+                val alone = solo
+                if (alone != null && alone.acceptWaveForm(buffer, count)) {
+                    val said = JSONObject(alone.result)
+                    val words = said.optJSONArray("result")
+                    val confidences = (0 until (words?.length() ?: 0))
+                        .map { words!!.getJSONObject(it).optDouble("conf", 0.0) }
+                    if (phrase == null && WakeRule.acceptsSolo(said.optString("text"), confidences, soloLoudest)) {
+                        phrase = "sam"
+                        voice = speakerPrint(said)
+                        WakeRule.last = "Heard \"sam\", loudness $soloLoudest."
+                    }
+                    soloLoudest = 0
+                }
                 if (phrase != null) {
                     val found = phrase
                     val print = voice
@@ -105,8 +131,12 @@ class MicListener(
             canceler?.release()
             recorder?.release()
             recognizer?.close()
+            solo?.close()
         }
     }
+
+    private fun speakerPrint(json: JSONObject): FloatArray? =
+        json.optJSONArray("spk")?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
 
     private companion object { const val RATE = 16000 }
 }

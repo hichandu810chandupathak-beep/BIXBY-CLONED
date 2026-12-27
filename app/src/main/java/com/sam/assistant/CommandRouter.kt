@@ -23,6 +23,16 @@ import java.util.concurrent.Executors
 class CommandRouter(private val context: Context) {
     /** False after actions that should not be followed by more listening, such as calls or music. */
     @Volatile var keepListening = true
+    /** True while Sam has asked a question and waits for the answer. */
+    @Volatile var expectReply = false
+        private set
+    /** Contacts offered in the last question, as name to number. */
+    @Volatile private var offered: List<Pair<String, String>> = emptyList()
+    @Volatile private var offeredAt = 0L
+    @Volatile private var offeredInHindi = false
+
+    fun cancelPending() { offered = emptyList(); expectReply = false }
+
     /** AI replies are already in the right language. */
     @Volatile private var fromAi = false
         private set
@@ -31,15 +41,37 @@ class CommandRouter(private val context: Context) {
         worker.execute {
             keepListening = true
             fromAi = false
+            expectReply = false
             val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?sam\\b[,!.]?\\s*"), "")
             val reply: (String) -> Unit = { message ->
                 val spoken = if (fromAi) message else Lang.localize(message, Lang.isHindi(text))
                 mainHandler.post { respond(spoken) }
             }
-            runCatching { run(text, reply) }.onFailure {
+            runCatching { if (!answerPending(text, reply)) run(text, reply) }.onFailure {
                 Log.e("Sam", "Command failed", it)
                 reply("Ye command poori nahi ho payi: " + it.javaClass.simpleName)
             }
+        }
+    }
+
+    /** Handles "yes", "no" or a name said after Sam asked whom to call. */
+    private fun answerPending(text: String, respond: (String) -> Unit): Boolean {
+        val choices = offered
+        offered = emptyList()
+        if (choices.isEmpty() || System.currentTimeMillis() - offeredAt > 60_000L) return false
+        return when (val answer = ContactMatch.read(normalize(text), choices.map { normalize(it.first) })) {
+            is ContactMatch.Answer.Pick -> {
+                fromAi = true
+                val (name, number) = choices[answer.index]
+                dial(number, name) { respond(Lang.localize(it, offeredInHindi)) }
+                true
+            }
+            ContactMatch.Answer.Cancel -> {
+                fromAi = true
+                respond(if (offeredInHindi) "ठीक है, कॉल नहीं कर रहा।" else "Okay, I won't call.")
+                true
+            }
+            ContactMatch.Answer.Other -> false
         }
     }
 
@@ -57,6 +89,10 @@ class CommandRouter(private val context: Context) {
         val found = (if (SamSettings.apiKey(context).isNotBlank()) SamBrain.search(context, query, hindi) else null)
             ?: WebInfo.wikipedia(query, hindi)
         if (found != null) { fromAi = true; respond(found); return }
+        browse(query, respond)
+    }
+
+    private fun browse(query: String, respond: (String) -> Unit) {
         keepListening = false
         val url = "https://www.google.com/search?q=" + URLEncoder.encode(query, "UTF-8")
         launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "Searching the web for: $query", respond)
@@ -147,7 +183,10 @@ class CommandRouter(private val context: Context) {
             })
             return
         }
-        Phrases.searchQuery(command)?.let { search(it, hindi, respond); return }
+        Phrases.searchQuery(command)?.let {
+            if (Phrases.wantsToSee(command)) browse(it, respond) else search(it, hindi, respond)
+            return
+        }
         if (Phrases.isPhoto(command)) {
             keepListening = false
             val front = command.split(' ').contains("selfie")
@@ -172,7 +211,7 @@ class CommandRouter(private val context: Context) {
                     ?: executeCommand(actions[0], false, respond)
                 else -> {
                     fromAi = true
-                    respond(answer.reply.ifBlank { "Ek baar phir boliye." })
+                    respond(if (answer.silent) "" else answer.reply.ifBlank { "Ek baar phir boliye." })
                 }
             }
             return
@@ -191,12 +230,28 @@ class CommandRouter(private val context: Context) {
             respond("Sam app kholkar Contacts permission do."); return
         }
         val name = command.split(' ').filterNot { it in callWords }.joinToString(" ")
-        val matches = findContacts(name)
+        val (exact, matches) = findContacts(name)
         when {
             matches.isEmpty() -> respond("$name naam ka contact nahi mila.")
-            matches.size > 1 -> respond("Kaunsa? " + matches.keys.take(4).joinToString(", ") + ". Poora naam bolo.")
-            else -> dial(matches.values.first(), matches.keys.first(), respond)
+            exact -> dial(matches[0].second, matches[0].first, respond)
+            else -> ask(raw, matches.take(4), respond)
         }
+    }
+
+    /** Never call on a partial name without asking. */
+    private fun ask(raw: String, choices: List<Pair<String, String>>, respond: (String) -> Unit) {
+        offered = choices
+        offeredAt = System.currentTimeMillis()
+        offeredInHindi = Lang.isHindi(raw)
+        expectReply = true
+        keepListening = true
+        fromAi = true
+        val names = choices.joinToString(", ") { it.first }
+        respond(when {
+            choices.size == 1 -> if (offeredInHindi) "क्या $names को कॉल करूँ?" else "Should I call $names?"
+            offeredInHindi -> "किसे कॉल करूँ? $names।"
+            else -> "Which one should I call? $names."
+        })
     }
 
     private fun dial(number: String, label: String, respond: (String) -> Unit) {
@@ -206,11 +261,10 @@ class CommandRouter(private val context: Context) {
         launchIntent(intent, if (direct) "$label ko call kar raha hoon." else "Call permission nahi hai, dialer khol diya.", respond)
     }
 
-    /** Contact name to number: exact names if there are any, otherwise names containing [name]. */
-    private fun findContacts(name: String): Map<String, String> {
-        if (name.isBlank()) return emptyMap()
-        val exact = LinkedHashMap<String, String>()
-        val partial = LinkedHashMap<String, String>()
+    /** True with one exact contact, otherwise false with the contacts whose names are close. */
+    private fun findContacts(name: String): Pair<Boolean, List<Pair<String, String>>> {
+        if (name.isBlank()) return false to emptyList()
+        val levels = listOf(LinkedHashMap<String, String>(), LinkedHashMap<String, String>(), LinkedHashMap<String, String>())
         val phoneColumns = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
         runCatching {
             context.contentResolver.query(phoneColumns, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
@@ -219,13 +273,15 @@ class CommandRouter(private val context: Context) {
                     val saved = it.getString(0).orEmpty()
                     val phone = it.getString(1).orEmpty().replace(Regex("[^0-9+]"), "")
                     if (phone.isBlank()) continue
-                    if (normalize(saved) == name) exact.putIfAbsent(saved, phone)
-                    else if (" ${normalize(saved)} ".contains(" $name ")) partial.putIfAbsent(saved, phone)
+                    val level = ContactMatch.level(normalize(saved), name)
+                    if (level > 0) levels[level - 1].putIfAbsent(saved, phone)
                 }
             }
         }
+        val (part, words, exact) = levels
         // The same person saved twice under one name should not cause a question.
-        return exact.entries.take(1).associate { it.toPair() }.ifEmpty { partial }
+        if (exact.isNotEmpty()) return true to exact.entries.take(1).map { it.toPair() }
+        return false to words.ifEmpty { part }.entries.map { it.toPair() }
     }
 
     private fun launchApp(name: String, respond: (String) -> Unit, exactOnly: Boolean = false): Boolean {
