@@ -1,5 +1,5 @@
 import json, subprocess, wave, random, numpy as np
-from vosk import Model, Recognizer, SpkModel, SetLogLevel
+from vosk import Model, KaldiRecognizer as Recognizer, SpkModel, SetLogLevel
 SetLogLevel(-1)
 model, spk = Model("vosk-model-small-en-in-0.4"), SpkModel("vosk-model-spk-0.4")
 random.seed(1)
