@@ -27,6 +27,18 @@ class ContactMatchTest {
         assertEquals(ContactMatch.Answer.Other, ContactMatch.read("haan", two))
     }
 
+    @Test fun whoIsMeant() {
+        val names = listOf("shop", "imraan bhaii idrish shop", "rushit bhaii andheri vendor", "ravi", "rahul sharma", "rahul verma")
+        fun direct(i: Int) = ContactMatch.Found(true, listOf(i))
+        assertEquals(direct(1), ContactMatch.find("imran bhai odrish shop", names))
+        assertEquals(direct(2), ContactMatch.find("rushit", names))
+        assertEquals(direct(2), ContactMatch.find("rushitt bhai", names))
+        assertEquals(direct(0), ContactMatch.find("shop", names))
+        assertEquals(ContactMatch.Found(false, listOf(4, 5)), ContactMatch.find("rahul", names))
+        assertEquals(ContactMatch.Found(false, emptyList()), ContactMatch.find("suresh", names))
+        assertEquals(false, ContactMatch.find("rani", listOf("ravi")).direct)
+    }
+
     @Test fun creating() {
         assertEquals("image", Phrases.creation("ek sher ki photo banao"))
         assertEquals("video", Phrases.creation("ek video banao"))

@@ -84,12 +84,13 @@ class CommandRouter(private val context: Context) {
         if (steps.size > 1) runAll(steps, respond) else executeCommand(text, true, respond)
     }
 
-    /** Google-grounded answer if the key allows it, then Wikipedia, then the browser. */
+    /** Google-grounded answer if the key allows it, then Wikipedia. Never opens the browser. */
     private fun search(query: String, hindi: Boolean, respond: (String) -> Unit) {
         val found = (if (SamSettings.apiKey(context).isNotBlank()) SamBrain.search(context, query, hindi) else null)
             ?: WebInfo.wikipedia(query, hindi)
-        if (found != null) { fromAi = true; respond(found); return }
-        browse(query, respond)
+        fromAi = true
+        respond(found ?: if (hindi) "इसका जवाब मुझे नहीं मिला। देखना हो तो 'search करके दिखाओ' बोलिए।"
+            else "I couldn't find an answer. Say 'search and show' to see it.")
     }
 
     private fun browse(query: String, respond: (String) -> Unit) {
@@ -239,7 +240,7 @@ class CommandRouter(private val context: Context) {
         val (exact, matches) = findContacts(name)
         when {
             matches.isEmpty() -> respond("$name naam ka contact nahi mila.")
-            exact || matches.size == 1 -> dial(matches[0].second, matches[0].first, respond)
+            exact -> dial(matches[0].second, matches[0].first, respond)
             else -> ask(raw, matches.take(4), respond)
         }
     }
@@ -267,27 +268,24 @@ class CommandRouter(private val context: Context) {
         launchIntent(intent, if (direct) "$label ko call kar raha hoon." else "Call permission nahi hai, dialer khol diya.", respond)
     }
 
-    /** True with one exact contact, otherwise false with the contacts whose names are close. */
+    /** True when the contact is clear enough to call, otherwise false with the ones to ask about. */
     private fun findContacts(name: String): Pair<Boolean, List<Pair<String, String>>> {
         if (name.isBlank()) return false to emptyList()
-        val levels = listOf(LinkedHashMap<String, String>(), LinkedHashMap<String, String>(), LinkedHashMap<String, String>())
-        val phoneColumns = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val contacts = LinkedHashMap<String, String>()
         runCatching {
-            context.contentResolver.query(phoneColumns, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
+            context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
                 while (it.moveToNext()) {
                     val saved = it.getString(0).orEmpty()
                     val phone = it.getString(1).orEmpty().replace(Regex("[^0-9+]"), "")
-                    if (phone.isBlank()) continue
-                    val level = ContactMatch.level(normalize(saved), name)
-                    if (level > 0) levels[level - 1].putIfAbsent(saved, phone)
+                    if (phone.isNotBlank()) contacts.putIfAbsent(saved, phone)
                 }
             }
         }
-        val (part, words, exact) = levels
-        // The same person saved twice under one name should not cause a question.
-        if (exact.isNotEmpty()) return true to exact.entries.take(1).map { it.toPair() }
-        return false to words.ifEmpty { part }.entries.map { it.toPair() }
+        val list = contacts.entries.map { it.toPair() }
+        val found = ContactMatch.find(name, list.map { normalize(it.first) })
+        return found.direct to found.choices.map { list[it] }
     }
 
     private fun launchApp(name: String, respond: (String) -> Unit, exactOnly: Boolean = false): Boolean {

@@ -38,6 +38,7 @@ class WakeWordForegroundService : Service() {
     private var model: Model? = null
     private var micListener: MicListener? = null
     private var chatting = false
+    private var ownWordsHaveStop = false
     /** Times in a row nothing was said to Sam during a conversation. */
     private var quietTurns = 0
     /** Until this time, keep the mic open for the answer to Sam's question. */
@@ -160,7 +161,7 @@ class WakeWordForegroundService : Service() {
             val params = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT, type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 PixelFormat.TRANSLUCENT).apply { dimAmount = 0.35f }
             if (Build.VERSION.SDK_INT >= 31 && manager.isCrossWindowBlurEnabled) {
                 params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
@@ -253,7 +254,8 @@ class WakeWordForegroundService : Service() {
         if (!listening || !awaitingCommand || inCall()) return
         stopWakeWord()
         micListener = MicListener(loaded, { heard, _ -> interrupt(heard == "hey sam") }, { stopWakeWord() },
-            true, listOf("sam stop", "stop sam"))
+            true,
+            if (ownWordsHaveStop) listOf("sam stop", "stop sam") else listOf("sam stop", "stop sam", "stop"))
     }
 
     private fun interrupt(listenAgain: Boolean) {
@@ -356,7 +358,11 @@ class WakeWordForegroundService : Service() {
         if (!SamSettings.flag(this, "spoken")) { handler.postDelayed({ afterSpeech() }, 1500L); return }
         Voice.apply(engine, this, result)
         if (Build.VERSION.SDK_INT >= 26) audioManager().requestAudioFocus(focus)
-        engine.speak(Voice.clean(result), TextToSpeech.QUEUE_FLUSH, null, "sam_voice_reply")
+        val spoken = Voice.clean(result)
+        ownWordsHaveStop = spoken.contains("stop", true) || spoken.contains("स्टॉप")
+        // A little softer, so the mic can still hear "Sam stop".
+        val softer = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.75f) }
+        engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, softer, "sam_voice_reply")
         handler.postDelayed(resume, 60_000L)
     }
 
@@ -410,6 +416,7 @@ class WakeWordForegroundService : Service() {
         speechRecognizer = null
         if (Build.VERSION.SDK_INT >= 26) audioManager().abandonAudioFocusRequest(focus)
         awaitingCommand = false
+        sendBroadcast(Intent(ACTION_IDLE).setPackage(packageName))
         hideFloatingOrb()
         listenForWakeWord()
     }
@@ -435,6 +442,7 @@ class WakeWordForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        const val ACTION_IDLE = "com.sam.assistant.action.IDLE"
         const val ACTION_START = "com.sam.assistant.action.START_LISTENING"
         const val ACTION_STOP = "com.sam.assistant.action.STOP_LISTENING"
         const val ACTION_ASSIST = "com.sam.assistant.action.ASSIST_NOW"

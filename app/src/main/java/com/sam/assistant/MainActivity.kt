@@ -64,6 +64,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             if (intent?.action == WakeWordForegroundService.ACTION_HUSH ||
                 intent?.action == WakeWordForegroundService.ACTION_WAKE_WORD) tts?.stop()
+            // The same screen-on rule when the app itself is open instead of the orb.
+            val on = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (intent?.action == WakeWordForegroundService.ACTION_WAKE_WORD) window.addFlags(on)
+            if (intent?.action == WakeWordForegroundService.ACTION_IDLE) window.clearFlags(on)
             val message = when (intent?.action) {
                 WakeWordForegroundService.ACTION_WAKE_WORD -> "Wake word detected. Say your command."
                 WakeWordForegroundService.ACTION_STATUS,
@@ -103,6 +107,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         val filter = IntentFilter().apply {
             addAction(WakeWordForegroundService.ACTION_WAKE_WORD)
+            addAction(WakeWordForegroundService.ACTION_IDLE)
             addAction(WakeWordForegroundService.ACTION_HEARD)
             addAction(WakeWordForegroundService.ACTION_HUSH)
             addAction(WakeWordForegroundService.ACTION_STATUS)
