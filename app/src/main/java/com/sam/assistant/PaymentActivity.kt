@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** The settings to switch off before a UPI payment, in one place. The user changes each one by hand. */
+/** Payment safe mode switch, and the settings used before a UPI payment, in one place. */
 class PaymentActivity : Activity() {
     private lateinit var status: TextView
 
@@ -30,6 +30,17 @@ class PaymentActivity : Activity() {
             isAllCaps = false
             setOnClickListener { runCatching(action) }
         })
+        lateinit var auto: Button
+        fun autoLabel() = "Auto-pause: " + if (SamSettings.flag(this, "payment_safe")) "ON" else "OFF"
+        auto = Button(this).apply {
+            text = autoLabel()
+            isAllCaps = false
+            setOnClickListener {
+                SamSettings.put(context, "payment_safe", !SamSettings.flag(context, "payment_safe"))
+                auto.text = autoLabel()
+            }
+        }
+        column.addView(auto)
         button("1. Sam ki listening Stop karo") {
             getSharedPreferences("sam_setup", MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", false).apply()
             startService(Intent(this, WakeWordForegroundService::class.java)
@@ -64,6 +75,8 @@ class PaymentActivity : Activity() {
         fun word(on: Boolean) = if (on) "ON" else "OFF"
         status.text = "Listening: ${word(listening)}\nAccessibility: ${word(accessibility)}\n" +
             "Display over other apps: ${word(Settings.canDrawOverlays(this))}\n\n" +
-            "Teeno OFF karke payment karein. Isse payment chalne ki guarantee nahi hai."
+            "Auto-pause ON ho aur Accessibility chalu ho, to UPI ya bank app khulte hi Sam ruk jata hai aur " +
+            "Accessibility khud band karta hai. Payment ke baad Accessibility dobara haath se ON karni hogi. " +
+            "Isse payment chalne ki guarantee nahi hai."
     }
 }

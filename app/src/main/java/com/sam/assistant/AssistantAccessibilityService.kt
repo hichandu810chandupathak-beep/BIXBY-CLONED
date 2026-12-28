@@ -1,12 +1,47 @@
 package com.sam.assistant
 
 import android.accessibilityservice.AccessibilityService
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 class AssistantAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { super.onServiceConnected(); instance = this }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (!PaymentApps.isPaymentApp(event.packageName?.toString()) || !SamSettings.flag(this, "payment_safe")) return
+        pauseForPayment()
+    }
+
+    /**
+     * Stops listening, removes the orb and turns this accessibility service off. Android does not
+     * let an app turn it on again by itself, so the notification takes the user there.
+     */
+    private fun pauseForPayment() {
+        if (instance !== this) return
+        instance = null
+        getSharedPreferences("sam_setup", MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", false).apply()
+        runCatching { stopService(Intent(this, WakeWordForegroundService::class.java)) }
+        runCatching { showPausedNotice() }
+        disableSelf()
+    }
+
+    private fun showPausedNotice() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+            NotificationChannel("sam_payment", "Sam payment safe mode", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 5, Intent(this, PaymentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(4103, NotificationCompat.Builder(this, "sam_payment")
+            .setSmallIcon(R.drawable.ic_mic).setContentTitle("Payment safe mode: Sam ruka hai")
+            .setContentText("Payment ke baad tap karke Sam dobara chalu karein.")
+            .setContentIntent(open).setAutoCancel(true).build())
+    }
     override fun onInterrupt() = Unit
     fun goBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
     fun splitScreen(): Boolean = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
