@@ -43,12 +43,31 @@ object WebInfo {
             "${day("precipitation_probability_max", 0)} percent. Tomorrow's high is ${day("temperature_2m_max", 1)}."
     }.getOrNull()
 
-    fun wikipedia(query: String, hindi: Boolean): String? = runCatching {
-        val site = if (hindi) "hi" else "en"
-        val pages = json("https://$site.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=1" +
-            "&prop=extracts&exintro=1&explaintext=1&exsentences=3&format=json&gsrsearch=${encode(query)}")
-            .getJSONObject("query").getJSONObject("pages")
-        val text = pages.getJSONObject(pages.keys().next()).getString("extract").trim()
-        if (text.isBlank()) null else (if (hindi) "विकिपीडिया के अनुसार: " else "According to Wikipedia: ") + text.take(500)
-    }.getOrNull()
+    /** Recent Google News headlines about [query], newest first, as "date | headline". */
+    fun news(query: String, hindi: Boolean): List<String> = runCatching {
+        val language = if (hindi) "hi" else "en"
+        val address = "https://news.google.com/rss/search?q=${encode(query)}&hl=$language-IN&gl=IN&ceid=IN:$language"
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 10_000
+            headlines(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault(emptyList())
+
+    fun headlines(rss: String, count: Int = 10): List<String> {
+        val format = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.ENGLISH)
+        val day = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.ENGLISH)
+        fun tag(item: String, name: String) = Regex("<$name>(.*?)</$name>", RegexOption.DOT_MATCHES_ALL)
+            .find(item)?.groupValues?.get(1)?.trim().orEmpty()
+        return Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL).findAll(rss).mapNotNull { match ->
+            val item = match.groupValues[1]
+            val title = tag(item, "title").replace("&quot;", "\"").replace("&#39;", "'")
+                .replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+            val date = runCatching { format.parse(tag(item, "pubDate")) }.getOrNull()
+            if (title.isBlank() || date == null) null else date to title
+        }.toList().sortedByDescending { it.first }.take(count).map { day.format(it.first) + " | " + it.second }
+    }
 }

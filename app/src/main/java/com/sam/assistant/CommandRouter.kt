@@ -84,13 +84,19 @@ class CommandRouter(private val context: Context) {
         if (steps.size > 1) runAll(steps, respond) else executeCommand(text, true, respond)
     }
 
-    /** Google-grounded answer if the key allows it, then Wikipedia. Never opens the browser. */
-    private fun search(query: String, hindi: Boolean, respond: (String) -> Unit) {
-        val found = (if (SamSettings.apiKey(context).isNotBlank()) SamBrain.search(context, query, hindi) else null)
-            ?: WebInfo.wikipedia(query, hindi)
+    /** Google-grounded answer if the key allows it, else today's Google News. Never opens the browser. */
+    private fun search(query: String, hindi: Boolean, respond: (String) -> Unit, question: String = query) {
+        val key = SamSettings.apiKey(context).isNotBlank()
+        var found = if (key) SamBrain.search(context, question, hindi) else null
+        if (found == null) {
+            val headlines = WebInfo.news(query, hindi)
+            if (key) found = SamBrain.fromHeadlines(context, question, headlines, hindi)
+            if (found == null && headlines.isNotEmpty()) found =
+                (if (hindi) "ताज़ा खबरें: " else "Latest headlines: ") + headlines.take(3).joinToString(". ")
+        }
         fromAi = true
-        respond(found ?: if (hindi) "इसका जवाब मुझे नहीं मिला। देखना हो तो 'search करके दिखाओ' बोलिए।"
-            else "I couldn't find an answer. Say 'search and show' to see it.")
+        respond(found ?: if (hindi) "इसका ताज़ा जवाब अभी नहीं मिला। देखना हो तो 'search करके दिखाओ' बोलिए।"
+            else "I couldn't get a fresh answer. Say 'search and show' to see it.")
     }
 
     private fun browse(query: String, respond: (String) -> Unit) {
@@ -170,7 +176,7 @@ class CommandRouter(private val context: Context) {
         Phrases.mediaControl(command)?.let { keepListening = false; MediaActions.control(context, it, respond); return }
         val music = Phrases.music(command)
         // A long description of a song is a hint: let the AI work out which song is meant.
-        val hint = music != null && useBrain && !music.playlist && music.query.split(' ').size >= 4 &&
+        val hint = music != null && useBrain && !music.playlist && music.app.isEmpty() && music.query.split(' ').size >= 4 &&
             SamSettings.apiKey(context).isNotBlank() && hasInternet()
         if (music != null && !hint) { keepListening = false; MediaActions.play(context, music, respond); return }
         Phrases.creation(command)?.let {
@@ -212,7 +218,11 @@ class CommandRouter(private val context: Context) {
         if (brain) {
             val answer = SamBrain.ask(context, raw)
             val actions = answer.commands
+            val topic = actions.singleOrNull()?.takeIf { it.startsWith("search ", true) }?.substring(7)?.trim()
             when {
+                !topic.isNullOrBlank() ->
+                    if (Phrases.wantsToSee(normalize(raw))) browse(topic, respond)
+                    else search(topic, Lang.isHindi(raw), respond, raw)
                 actions.size > 1 -> runAll(actions, respond)
                 actions.size == 1 -> Phrases.splitApps(actions[0])?.let { splitScreen(it, respond) }
                     ?: executeCommand(actions[0], false, respond)

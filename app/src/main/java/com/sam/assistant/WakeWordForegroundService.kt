@@ -45,35 +45,15 @@ class WakeWordForegroundService : Service() {
     private var replyUntil = 0L
     /** The wake listener stays off until this time, so another sound can play. */
     private var pausedUntil = 0L
-    private var chargeSound: android.media.MediaPlayer? = null
     private val power = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            if (!listening || awaitingCommand || inCall() || !SamSettings.flag(this@WakeWordForegroundService, "sounds_fix")) return
+            if (!listening || awaitingCommand || inCall()) return
             pausedUntil = android.os.SystemClock.elapsedRealtime() + 3_000L
             stopWakeWord()
-            handler.postDelayed({ playChargeSound() }, 300L)
+            handler.postDelayed({ listenForWakeWord() }, 3_100L)
         }
     }
 
-    private fun playChargeSound() {
-        if (audioManager().ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        runCatching {
-            val file = java.io.File("/system/media/audio/ui").listFiles().orEmpty()
-                .filter { it.name.contains("charg", true) && !it.name.contains("wireless", true) }
-                .minByOrNull { it.name.length }
-            val uri = file?.let { android.net.Uri.fromFile(it) }
-                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
-            chargeSound?.release()
-            chargeSound = android.media.MediaPlayer().apply {
-                setAudioAttributes(android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                setDataSource(this@WakeWordForegroundService, uri)
-                prepare()
-                start()
-            }
-        }
-    }
     private var wakeRequested = false
     private var awaitingCommand = false
     private var windowManager: WindowManager? = null
@@ -225,7 +205,7 @@ class WakeWordForegroundService : Service() {
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
         }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null, soloName = VoiceId.enrolled(this),
-            plainMic = SamSettings.flag(this, "sounds_fix"))
+            plainMic = true)
     }
 
     /** Ringing, a phone call or an internet call. */
@@ -438,7 +418,7 @@ class WakeWordForegroundService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
-    override fun onDestroy() { runCatching { unregisterReceiver(power) }; chargeSound?.release(); destroyed = true; stopListening(); model?.close(); model = null; hideFloatingOrb(); tts?.stop(); tts?.shutdown(); tts = null; super.onDestroy() }
+    override fun onDestroy() { runCatching { unregisterReceiver(power) }; destroyed = true; stopListening(); model?.close(); model = null; hideFloatingOrb(); tts?.stop(); tts?.shutdown(); tts = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {

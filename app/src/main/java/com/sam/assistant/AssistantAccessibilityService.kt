@@ -54,6 +54,25 @@ class AssistantAccessibilityService : AccessibilityService() {
         return false
     }
 
+    /** Opens the first video in a result list; video rows describe themselves as "... play video". */
+    fun tapVideo(app: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName?.toString() != app) return false
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 600) {
+            val node = queue.removeFirst()
+            if (node.contentDescription?.toString()?.lowercase()?.contains("play video") == true) {
+                var target: AccessibilityNodeInfo? = node
+                while (target != null && !target.isClickable) target = target.parent
+                if (target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return true
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return false
+    }
+
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
     companion object {
         @Volatile var instance: AssistantAccessibilityService? = null

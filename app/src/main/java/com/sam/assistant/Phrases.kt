@@ -36,19 +36,41 @@ object Phrases {
             .filter { it.isNotBlank() }
     }
 
-    data class Music(val query: String, val playlist: Boolean, val preferYouTube: Boolean)
+    data class Music(val query: String, val playlist: Boolean, val app: String = "")
 
     fun music(text: String): Music? {
         val words = text.split(' ')
-        val nouns = setOf("gana", "gaana", "gaane", "song", "songs", "music", "playlist", "गाना", "गाने")
-        val verbs = setOf("play", "bajao", "baja", "chalao", "chala", "sunao", "बजाओ", "चलाओ", "सुनाओ")
+        val app = namedApp(" $text ")
+        val nouns = setOf("gana", "gaana", "gaane", "song", "songs", "music", "playlist", "playlish", "video", "videos",
+            "गाना", "गाने", "वीडियो")
+        val verbs = setOf("play", "bajao", "baja", "chalao", "chala", "sunao", "बजाओ", "चलाओ", "सुनाओ") +
+            if (app.isEmpty()) emptySet() else setOf("find", "fine", "lagao", "लगाओ")
         val playFirst = words.first() == "play" && words.getOrNull(1) !in setOf("store", "games")
         if (words.any { it in setOf("kholo", "open", "खोलो") }) return null
-        if (!playFirst && !(words.any { it in nouns } && words.any { it in verbs })) return null
-        val filler = nouns + verbs + setOf("do", "karo", "kar", "meri", "mera", "mere", "my", "koi", "ek", "please",
-            "se", "from", "wala", "search", "karke", "ke", "google", "sunayen", "सर्च", "करके", "सुनाओ", "on", "par", "pe", "spotify", "youtube", "yt")
-        return Music(words.filterNot { it in filler }.joinToString(" "), "playlist" in words,
-            "youtube" in words || "yt" in words)
+        var filler = nouns + verbs + setOf("do", "karo", "kar", "meri", "mera", "mere", "my", "koi", "ek", "please",
+            "se", "from", "wala", "search", "karke", "ke", "google", "sunayen", "सर्च", "करके", "सुनाओ", "on", "par", "pe",
+            "spotify", "youtube", "yt")
+        if (app.isNotEmpty()) filler = filler + setOf("samsung", "jiosaavn", "jio", "saavn", "app", "me", "mein", "m",
+            "k", "ka", "find", "fine", "यूट्यूब", "स्पॉटिफाई", "सैमसंग", "पर", "में", "के", "से")
+        val query = words.filterNot { it in filler }.joinToString(" ")
+        val asked = words.any { it in nouns } && words.any { it in verbs }
+        val appRequest = app.isNotEmpty() && words.any { it in verbs } && query.isNotBlank()
+        if (!playFirst && !asked && !appRequest) return null
+        return Music(query, "playlist" in words || "playlish" in words, app)
+    }
+
+    /** Package of the music or video app said by name, or "". */
+    private fun namedApp(text: String): String {
+        fun said(vararg names: String) = names.any { " $it " in text }
+        return when {
+            said("youtube music", "yt music") -> "com.google.android.apps.youtube.music"
+            said("youtube", "yt", "यूट्यूब") -> "com.google.android.youtube"
+            said("spotify", "स्पॉटिफाई") -> "com.spotify.music"
+            said("samsung", "सैमसंग") -> "com.sec.android.app.music"
+            said("jiosaavn", "jio saavn", "saavn") -> "com.jio.media.jiobeats"
+            said("gaana app") -> "com.gaana"
+            else -> ""
+        }
     }
 
     /** The city asked about ("" if none was said), or null when this is not a weather question. */
