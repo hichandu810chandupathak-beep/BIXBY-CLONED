@@ -20,6 +20,15 @@
    android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar"><intent-filter>
    <action android:name="android.intent.action.ASSIST"/><category android:name="android.intent.category.DEFAULT"/>
   </intent-filter></activity>
+  <activity android:name=".PaymentActivity" android:exported="false" android:excludeFromRecents="true"/>
+  <receiver android:name=".TalkWidget" android:exported="false" android:label="Sam se baat">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_talk_info"/>
+  </receiver>
+  <receiver android:name=".PaymentWidget" android:exported="false" android:label="Sam payment mode">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_payment_info"/>
+  </receiver>
   <service android:name=".WakeWordForegroundService" android:enabled="true" android:exported="false"
    android:stopWithTask="false" android:foregroundServiceType="microphone"/>
   <service android:name=".AssistantAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
