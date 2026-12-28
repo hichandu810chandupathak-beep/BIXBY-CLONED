@@ -31,10 +31,6 @@ import java.util.Locale
 
 class WakeWordForegroundService : Service() {
     private var speechRecognizer: SpeechRecognizer? = null
-    /** Counts listening attempts, so a late start or callback of an old one is ignored. */
-    private var session = 0
-    /** Times the speech service itself failed since it last became ready. */
-    private var serviceFailures = 0
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
     private var loading = false
@@ -290,23 +286,10 @@ class WakeWordForegroundService : Service() {
         handler.removeCallbacks(resume)
         handler.postDelayed(resume, 30_000L)
         if (Build.VERSION.SDK_INT >= 26) audioManager().requestAudioFocus(hearing)
-        val mine = ++session
-        speechRecognizer?.cancel()
-        // A short gap lets the wake listener release the microphone first.
-        handler.postDelayed({ startRecognizer(mine) }, 250L)
-    }
-
-    private fun startRecognizer(mine: Int) {
-        if (mine != session || !listening || !awaitingCommand) return
-        val recognizer = speechRecognizer
-            ?: SpeechRecognizer.createSpeechRecognizer(this).also { speechRecognizer = it }
-        var ready = false
-        recognizer.also {
+        speechRecognizer?.destroy()
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
             it.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    if (mine != session) return
-                    ready = true
-                    serviceFailures = 0
                     orbMode(SamOrbView.Mode.LISTENING)
                     if (!chatting) updateTranscript("Boliye")
                 }
@@ -315,17 +298,12 @@ class WakeWordForegroundService : Service() {
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() { orbMode(SamOrbView.Mode.THINKING) }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                override fun onError(error: Int) {
-                    // Some phones report "no match" before listening has even begun.
-                    if (mine != session || (!ready && error == SpeechRecognizer.ERROR_NO_MATCH)) return
-                    handler.post { quietTurn(error) }
-                }
+                override fun onError(error: Int) { handler.post { quietTurn(error) } }
                 override fun onPartialResults(partialResults: Bundle?) {
                     partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         ?.let { text -> updateTranscript(text) }
                 }
                 override fun onResults(results: Bundle?) {
-                    if (mine != session) return
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
                     if (phrase.isBlank()) { handler.post { quietTurn(SpeechRecognizer.ERROR_NO_MATCH) }; return }
@@ -356,19 +334,6 @@ class WakeWordForegroundService : Service() {
         val answering = commandRouter.expectReply && android.os.SystemClock.elapsedRealtime() < replyUntil &&
             error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
         WakeRule.last += " Command listening error $error."
-        // The speech service dropped: start a new one and try again.
-        val serviceDown = error == 11 || error == SpeechRecognizer.ERROR_CLIENT ||
-            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
-        if (serviceDown) {
-            speechRecognizer?.destroy()
-            speechRecognizer = null
-            if (awaitingCommand && serviceFailures < 3) {
-                serviceFailures++
-                handler.removeCallbacks(resume)
-                handler.postDelayed({ if (awaitingCommand) listenForCommand() }, 700L)
-                return
-            }
-        }
         if (awaitingCommand && (answering || (canRetry && quietTurns < 1))) {
             quietTurns++
             handler.removeCallbacks(resume)
@@ -438,8 +403,6 @@ class WakeWordForegroundService : Service() {
     private val resume: Runnable = Runnable {
         chatting = false
         quietTurns = 0
-        session++
-        serviceFailures = 0
         commandRouter.cancelPending()
         stopWakeWord()
         abandonHearing()
