@@ -290,6 +290,8 @@ class WakeWordForegroundService : Service() {
                         ?.firstOrNull()?.trim().orEmpty()
                     if (phrase.isBlank()) { handler.post { quietTurn(SpeechRecognizer.ERROR_NO_MATCH) }; return }
                     abandonHearing()
+                    // Released now, so the next turn does not disconnect and reconnect (a double beep).
+                    handler.post { speechRecognizer?.destroy(); speechRecognizer = null }
                     updateTranscript(phrase)
                     sendBroadcast(Intent(ACTION_HEARD).setPackage(packageName).putExtra(EXTRA_STATUS, phrase))
                     if (chatting && phrase.lowercase(Locale.ROOT).trim() in setOf("bas", "stop", "bye", "chup", "ruko", "thank you", "shukriya", "बस", "रुको")) {
@@ -310,13 +312,10 @@ class WakeWordForegroundService : Service() {
 
     /** Nothing was understood. In a conversation, give the user one more chance before sleeping. */
     private fun quietTurn(error: Int) {
-        val canRetry = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
-            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT ||
-            error == SpeechRecognizer.ERROR_AUDIO || error == 11 // server disconnected
         val answering = commandRouter.expectReply && android.os.SystemClock.elapsedRealtime() < replyUntil &&
             error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
         WakeRule.last += " Command listening error $error."
-        if (awaitingCommand && (answering || (canRetry && quietTurns < 1))) {
+        if (awaitingCommand && answering) {
             quietTurns++
             handler.removeCallbacks(resume)
             handler.postDelayed({ if (awaitingCommand) listenForCommand() }, 500L)

@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import java.net.URLEncoder
@@ -31,7 +32,17 @@ class CommandRouter(private val context: Context) {
     @Volatile private var offeredAt = 0L
     @Volatile private var offeredInHindi = false
 
-    fun cancelPending() { offered = emptyList(); expectReply = false }
+    fun cancelPending() { offered = emptyList(); draft = null; expectReply = false }
+
+    /** A message being put together; nothing is sent until the user says yes. */
+    private class Draft(var name: String, var body: String, var app: String, val hindi: Boolean, var second: Boolean) {
+        var number = ""
+        var contact = ""
+        var people: List<Pair<String, String>> = emptyList()
+        var step = ""
+        var at = System.currentTimeMillis()
+    }
+    @Volatile private var draft: Draft? = null
 
     /** AI replies are already in the right language. */
     @Volatile private var fromAi = false
@@ -47,7 +58,7 @@ class CommandRouter(private val context: Context) {
                 val spoken = if (fromAi) message else Lang.localize(message, Lang.isHindi(text))
                 mainHandler.post { respond(spoken) }
             }
-            runCatching { if (!answerPending(text, reply)) run(text, reply) }.onFailure {
+            runCatching { if (!answerDraft(text, reply) && !answerPending(text, reply)) run(text, reply) }.onFailure {
                 Log.e("Sam", "Command failed", it)
                 reply("Ye command poori nahi ho payi: " + it.javaClass.simpleName)
             }
@@ -76,12 +87,122 @@ class CommandRouter(private val context: Context) {
     }
 
     private fun run(text: String, respond: (String) -> Unit) {
+        val whole = normalize(text)
+        // Read before commands are split at "and", which may be part of a message.
+        Messaging.request(whole)?.let {
+            val next = Draft(it.name, it.body, it.app, Lang.isHindi(text), Messaging.second(whole))
+            proceed(next, respond)
+            return
+        }
+        val camera = Messaging.camera(whole)
+        if (camera != null && listOf("torch", "flash", "alarm", "timer").none { it in whole.split(' ') }) {
+            openCamera(camera, respond)
+            return
+        }
         // Commas are kept here because they separate commands.
         val spoken = text.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{M}\\p{N}, ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
         Phrases.splitApps(spoken)?.let { splitScreen(it, respond); return }
         val steps = Phrases.steps(spoken)
         if (steps.size > 1) runAll(steps, respond) else executeCommand(text, true, respond)
+    }
+
+    private fun say(draft: Draft, hi: String, en: String) = if (draft.hindi) hi else en
+
+    private fun question(next: Draft, step: String, text: String, respond: (String) -> Unit) {
+        next.step = step
+        next.at = System.currentTimeMillis()
+        draft = next
+        expectReply = true
+        keepListening = true
+        fromAi = true
+        respond(text)
+    }
+
+    /** Asks for whatever is still missing, then for the final yes. */
+    private fun proceed(next: Draft, respond: (String) -> Unit) {
+        fromAi = true
+        keepListening = true
+        if (next.contact.isEmpty()) {
+            if (next.name.isBlank()) return question(next, "name", say(next, "किसे मैसेज भेजूँ?", "Who should I message?"), respond)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+                return respond("Sam app kholkar Contacts permission do.")
+            val (clear, matches) = findContacts(next.name)
+            if (matches.isEmpty()) return question(next, "name",
+                say(next, "${next.name} नाम का contact नहीं मिला। नाम दोबारा बोलिए।", "I found no contact called ${next.name}. Say the name again."), respond)
+            if (!clear && matches.size > 1) {
+                next.people = matches
+                val names = matches.joinToString(", ") { it.first }
+                return question(next, "person", say(next, "किसे भेजूँ? $names।", "Which one? $names."), respond)
+            }
+            next.contact = matches[0].first
+            next.number = matches[0].second
+        }
+        if (next.body.isBlank()) return question(next, "body",
+            say(next, "${next.contact} को क्या लिखूँ?", "What should I write to ${next.contact}?"), respond)
+        if (next.app.isEmpty()) {
+            val apps = MessageSender.choices(context).joinToString(", ")
+            return question(next, "app", say(next, "किस app से भेजूँ? $apps।", "Which app? $apps."), respond)
+        }
+        val app = MessageSender.label(next.app) + if (next.second) " 2" else ""
+        question(next, "confirm", say(next, "$app से ${next.contact} को भेजूँ: ${next.body}?",
+            "Send to ${next.contact} on $app: ${next.body}?"), respond)
+    }
+
+    private fun answerDraft(text: String, respond: (String) -> Unit): Boolean {
+        val current = draft ?: return false
+        draft = null
+        if (System.currentTimeMillis() - current.at > 60_000L) return false
+        val said = normalize(text)
+        fromAi = true
+        // While writing the message, "no" may be part of it, so only a clear cancel stops.
+        val stop = if (current.step == "body") said in setOf("cancel", "cancel karo", "rehne do", "कैंसल", "रहने दो")
+            else Messaging.refused(said)
+        if (stop) { respond(say(current, "ठीक है, नहीं भेज रहा।", "Okay, I won't send it.")); return true }
+        when (current.step) {
+            "name" -> { current.name = said; proceed(current, respond) }
+            "person" -> {
+                val answer = ContactMatch.read(said, current.people.map { normalize(it.first) })
+                if (answer is ContactMatch.Answer.Pick) {
+                    current.contact = current.people[answer.index].first
+                    current.number = current.people[answer.index].second
+                    proceed(current, respond)
+                } else { current.name = said; proceed(current, respond) }
+            }
+            "body" -> { current.body = said; proceed(current, respond) }
+            "app" -> {
+                current.app = Messaging.app(said)
+                current.second = Messaging.second(said)
+                proceed(current, respond)
+            }
+            else -> {
+                if (!Messaging.agreed(said)) { fromAi = false; return false }
+                keepListening = false
+                respond(MessageSender.send(context, current.app, current.number, current.body, current.hindi))
+            }
+        }
+        return true
+    }
+
+    /** The phone's own camera. A photo is taken only when asked. */
+    private fun openCamera(request: Messaging.Camera, respond: (String) -> Unit) {
+        keepListening = false
+        val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val side = if (request.front) 1 else 0
+        intent.putExtra("android.intent.extras.CAMERA_FACING", side)
+            .putExtra("android.intent.extra.USE_FRONT_CAMERA", request.front)
+            .putExtra("android.intent.extras.LENS_FACING_FRONT", side)
+        val app = context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName
+        if (runCatching { context.startActivity(intent) }.isFailure) { respond("Camera nahi khul paya."); return }
+        val name = if (request.front) "Front camera" else "Back camera"
+        if (app == null || AssistantAccessibilityService.instance == null) {
+            respond(if (request.click) "Camera khol diya. Photo click karne ke liye Sam ki Accessibility on karo."
+                else "Camera khol diya.")
+            return
+        }
+        mainHandler.postDelayed({ AssistantAccessibilityService.instance?.cameraSide(app, request.front) }, 1500L)
+        if (request.click) mainHandler.postDelayed({ AssistantAccessibilityService.instance?.shutter(app) }, 3500L)
+        respond(if (request.click) "$name se photo le raha hoon." else "$name khol raha hoon.")
     }
 
     /** Google-grounded answer if the key allows it, else today's Google News. Never opens the browser. */
@@ -200,13 +321,8 @@ class CommandRouter(private val context: Context) {
             if (Phrases.wantsToSee(command)) browse(it, respond) else search(it, hindi, respond)
             return
         }
-        if (Phrases.isPhoto(command)) {
-            keepListening = false
-            val front = command.split(' ').contains("selfie")
-            launchIntent(Intent(context, CameraActivity::class.java).putExtra(CameraActivity.EXTRA_FRONT, front),
-                "Photo le raha hoon.", respond)
-            return
-        }
+        // The AI's "take photo" and "take selfie" commands end up here.
+        Messaging.camera(command)?.let { openCamera(it, respond); return }
         if (DeviceActions(context).handle(raw, command, respond)) return
         val brain = useBrain && SamSettings.apiKey(context).isNotBlank() && hasInternet()
         // Canned replies are only a fallback, so that real conversation reaches the AI.

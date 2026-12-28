@@ -73,6 +73,50 @@ class AssistantAccessibilityService : AccessibilityService() {
         return false
     }
 
+    private fun find(app: String, match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        val root = rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != app) return null
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 800) {
+            val node = queue.removeFirst()
+            if (match(node)) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return null
+    }
+
+    private fun click(node: AccessibilityNodeInfo?): Boolean {
+        var target = node
+        while (target != null && !target.isClickable) target = target.parent
+        return target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
+
+    private fun label(node: AccessibilityNodeInfo) =
+        node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+
+    /** Presses Send only while the text box holds exactly the confirmed message. */
+    fun pressSend(app: String, body: String): Boolean {
+        find(app) { it.isEditable && it.text?.toString()?.trim() == body.trim() } ?: return false
+        return click(find(app) {
+            label(it) in setOf("send", "send sms", "send message", "send mms", "भेजें") ||
+                it.viewIdResourceName?.endsWith(":id/send") == true
+        })
+    }
+
+    /** Switches the phone camera to the wanted side, if its button offers that. */
+    fun cameraSide(app: String, front: Boolean): Boolean = click(find(app) {
+        val name = label(it)
+        name.contains("switch") && if (front) name.contains("front") else name.contains("rear") || name.contains("back")
+    })
+
+    fun shutter(app: String): Boolean = click(find(app) {
+        val name = label(it)
+        name in setOf("shutter", "take picture", "take photo", "capture", "shutter button", "take a photo") ||
+            it.viewIdResourceName?.endsWith("shutter_button") == true
+    })
+
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
     companion object {
         @Volatile var instance: AssistantAccessibilityService? = null
