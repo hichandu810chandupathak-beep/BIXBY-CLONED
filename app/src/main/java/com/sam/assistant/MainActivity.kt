@@ -14,7 +14,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageButton
@@ -45,10 +44,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
-    private val overlaySettingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (Settings.canDrawOverlays(this)) requestVoicePermissions()
-        else Toast.makeText(this, "Allow display over other apps to show the floating orb.", Toast.LENGTH_LONG).show()
-    }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
         val granted = permissions[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -148,9 +143,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             scrollChatToBottom()
             return
         }
-        if (!Settings.canDrawOverlays(this)) {
-            overlaySettingsLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        } else requestVoicePermissions()
+        requestVoicePermissions()
     }
 
     private fun requestVoicePermissions() {

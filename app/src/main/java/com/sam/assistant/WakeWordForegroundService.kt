@@ -17,7 +17,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -126,20 +125,14 @@ class WakeWordForegroundService : Service() {
 
     private fun showFloatingOrb() {
         if (floatingOrb != null || MainActivity.visible || !SamSettings.flag(this, "orb")) return
-        // The accessibility overlay stays visible over every app, so prefer it.
-        val accessibility = AssistantAccessibilityService.instance
-        if (accessibility == null && !Settings.canDrawOverlays(this)) return
+        // Only the accessibility service can draw the orb over other apps.
+        val accessibility = AssistantAccessibilityService.instance ?: return
         try {
-            val host: android.content.Context = accessibility ?: this
+            val host: android.content.Context = accessibility
             val manager = host.getSystemService(WINDOW_SERVICE) as WindowManager
             val view = LayoutInflater.from(this).inflate(R.layout.layout_floating_orb, null)
-            val type = when {
-                accessibility != null -> WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-                Build.VERSION.SDK_INT >= 26 -> WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                else -> WindowManager.LayoutParams.TYPE_PHONE
-            }
             val params = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT, type,
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 PixelFormat.TRANSLUCENT).apply { dimAmount = 0.35f }

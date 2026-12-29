@@ -120,7 +120,6 @@ class SettingsActivity : Activity() {
         section("Phone setup")
         button("Default assistant") { open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
         button("Accessibility (split screen, back, play)") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        button("Display over other apps") { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
         button("Battery optimisation") { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         button("Permissions") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
         button("Phone voice settings") { open(Intent("com.android.settings.TTS_SETTINGS")) }

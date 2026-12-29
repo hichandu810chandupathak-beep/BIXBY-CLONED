@@ -48,9 +48,6 @@ class PaymentActivity : Activity() {
             status.postDelayed({ refresh(listeningStopped = true) }, 300L)
         }
         button("2. Accessibility settings kholo") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        button("3. Display over other apps kholo") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }
         button("App info kholo") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
@@ -73,8 +70,7 @@ class PaymentActivity : Activity() {
         val listening = !listeningStopped &&
             getSharedPreferences("sam_setup", MODE_PRIVATE).getBoolean("voice_listening_enabled", false)
         fun word(on: Boolean) = if (on) "ON" else "OFF"
-        status.text = "Listening: ${word(listening)}\nAccessibility: ${word(accessibility)}\n" +
-            "Display over other apps: ${word(Settings.canDrawOverlays(this))}\n\n" +
+        status.text = "Listening: ${word(listening)}\nAccessibility: ${word(accessibility)}\n\n" +
             "Auto-pause ON ho aur Accessibility chalu ho, to UPI ya bank app khulte hi Sam ruk jata hai aur " +
             "Accessibility khud band karta hai. Payment ke baad Accessibility dobara haath se ON karni hogi. " +
             "Isse payment chalne ki guarantee nahi hai."
