@@ -17,6 +17,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -54,6 +57,7 @@ class WakeWordForegroundService : Service() {
     }
 
     private var wakeRequested = false
+    private var micOpen = false
     private var awaitingCommand = false
     private var windowManager: WindowManager? = null
     private var floatingOrb: View? = null
@@ -198,8 +202,12 @@ class WakeWordForegroundService : Service() {
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
         }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null, soloName = VoiceId.enrolled(this),
-            plainMic = true)
+            plainMic = true, headset = BtMic.active)
     }
+
+    /** Moves the mic to or from a Bluetooth headset; not during calls or voice enrolment. */
+    private fun routeMic() = BtMic.update(audioManager(),
+        listening && !inCall() && !VoiceId.enrolling && SamSettings.flag(this, "bt_mic"))
 
     /** Ringing, a phone call or an internet call. */
     private fun inCall() = audioManager().mode != AudioManager.MODE_NORMAL
@@ -208,6 +216,7 @@ class WakeWordForegroundService : Service() {
     private val watch: Runnable = object : Runnable {
         override fun run() {
             if (!listening) return
+            if (routeMic() && !awaitingCommand) stopWakeWord()
             if (VoiceId.enrolling) stopWakeWord()
             else if (inCall()) {
                 if (awaitingCommand) { tts?.stop(); resume.run() }
@@ -243,9 +252,30 @@ class WakeWordForegroundService : Service() {
         micListener = null
     }
 
+    /** A soft buzz when Sam's mic opens, and two shorter ones when it closes, even on silent. */
+    private fun buzz(open: Boolean) {
+        if (open == micOpen) return
+        micOpen = open
+        if (!SamSettings.flag(this, "vibrate")) return
+        runCatching {
+            @Suppress("DEPRECATION")
+            val vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+            if (Build.VERSION.SDK_INT < 26) {
+                @Suppress("DEPRECATION") vibrator.vibrate(if (open) 60L else 30L)
+                return
+            }
+            val effect = if (open) VibrationEffect.createOneShot(60L, 90)
+                else VibrationEffect.createWaveform(longArrayOf(0L, 30L, 90L, 30L), intArrayOf(0, 70, 0, 70), -1)
+            if (Build.VERSION.SDK_INT >= 33) vibrator.vibrate(effect,
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY))
+            else vibrator.vibrate(effect)
+        }
+    }
+
     private fun onWake() {
         if (!listening || awaitingCommand) return
         awaitingCommand = true
+        buzz(true)
         stopWakeWord()
         sendBroadcast(Intent(ACTION_WAKE_WORD).setPackage(packageName))
         showFloatingOrb()
@@ -265,6 +295,7 @@ class WakeWordForegroundService : Service() {
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
             it.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    buzz(true)
                     orbMode(SamOrbView.Mode.LISTENING)
                     if (!chatting) updateTranscript("Boliye")
                 }
@@ -273,12 +304,13 @@ class WakeWordForegroundService : Service() {
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() { orbMode(SamOrbView.Mode.THINKING) }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                override fun onError(error: Int) { handler.post { quietTurn(error) } }
+                override fun onError(error: Int) { handler.post { buzz(false); quietTurn(error) } }
                 override fun onPartialResults(partialResults: Bundle?) {
                     partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         ?.let { text -> updateTranscript(text) }
                 }
                 override fun onResults(results: Bundle?) {
+                    buzz(false)
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
                     if (phrase.isBlank()) { handler.post { quietTurn(SpeechRecognizer.ERROR_NO_MATCH) }; return }
@@ -379,6 +411,7 @@ class WakeWordForegroundService : Service() {
     }
 
     private val resume: Runnable = Runnable {
+        buzz(false)
         chatting = false
         quietTurns = 0
         commandRouter.cancelPending()
@@ -398,10 +431,12 @@ class WakeWordForegroundService : Service() {
     }
     private fun stopListening() {
         listening = false; awaitingCommand = false; handler.removeCallbacksAndMessages(null)
+        micOpen = false
         stopWakeWord()
         speechRecognizer?.destroy()
         speechRecognizer = null
         abandonHearing()
+        BtMic.update(audioManager(), false)
     }
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {

@@ -99,6 +99,8 @@ class SettingsActivity : Activity() {
         toggle("Spoken replies", "spoken")
         toggle("Keep listening after a reply", "follow_up")
         toggle("Floating orb", "orb")
+        toggle("Vibration alert", "vibrate")
+        toggle("Bluetooth headset mic", "bt_mic")
 
         section("Music app")
         val apps = listOf("Any installed app" to "") + MediaActions.APPS
