@@ -424,6 +424,9 @@ class CommandRouter(private val context: Context) {
         val app = best(AppIndex.apps(context)) ?: (if (exactOnly) null else best(AppIndex.apps(context, true))) ?: return false
         val intent = context.packageManager.getLaunchIntentForPackage(app.packageName) ?: return false
         launchIntent(intent, "Opening " + app.label + ".", respond)
+        // Right after asking Android to open it, so Sam is already off while the app is still starting.
+        if (SamSettings.flag(context, "payment_safe") && PaymentApps.isPaymentApp(context, app.packageName))
+            AssistantAccessibilityService.instance?.pauseForPayment()
         return true
     }
 

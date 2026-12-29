@@ -14,7 +14,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { super.onServiceConnected(); instance = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        if (!PaymentApps.isPaymentApp(event.packageName?.toString()) || !SamSettings.flag(this, "payment_safe")) return
+        if (!PaymentApps.isPaymentApp(this, event.packageName?.toString()) || !SamSettings.flag(this, "payment_safe")) return
         pauseForPayment()
     }
 
@@ -22,7 +22,7 @@ class AssistantAccessibilityService : AccessibilityService() {
      * Stops listening, removes the orb and turns this accessibility service off. Android does not
      * let an app turn it on again by itself, so the notification takes the user there.
      */
-    private fun pauseForPayment() {
+    fun pauseForPayment() {
         if (instance !== this) return
         instance = null
         getSharedPreferences("sam_setup", MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", false).apply()

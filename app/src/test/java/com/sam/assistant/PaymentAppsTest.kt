@@ -10,6 +10,12 @@ class PaymentAppsTest {
             .forEach { assertTrue(it, PaymentApps.isPaymentApp(it)) }
     }
 
+    @Test fun anyUpiHandlerCountsExceptWhatsApp() {
+        val handlers = setOf("com.some.upi", "com.whatsapp")
+        assertTrue(PaymentApps.isPaymentApp("com.some.upi", handlers))
+        assertFalse(PaymentApps.isPaymentApp("com.whatsapp", handlers))
+    }
+
     @Test fun otherAppsDoNot() {
         listOf("com.whatsapp", "com.google.android.youtube", "com.sam.assistant", null)
             .forEach { assertFalse(PaymentApps.isPaymentApp(it)) }
