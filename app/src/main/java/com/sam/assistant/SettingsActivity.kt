@@ -150,7 +150,7 @@ class SettingsActivity : Activity() {
                 if (voice != null) samples.add(voice)
                 if (samples.size < 5) next()
                 else { VoiceId.save(this, samples); status.text = "Saved. Sam now listens for your voice."; stopSampling() }
-            }, { status.text = "Microphone is busy."; stopSampling() }, speaker = speaker, plainMic = true)
+            }, { status.text = "Microphone is busy."; stopSampling() }, speaker = speaker)
         }
         // Give the wake service a moment to release the microphone.
         page.postDelayed({
