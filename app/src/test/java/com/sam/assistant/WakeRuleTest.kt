@@ -13,7 +13,7 @@ class WakeRuleTest {
         assertFalse(WakeRule.accepts("hey big", sure, 3000))
         assertTrue(WakeRule.accepts("[unk] hey bixby", sure, 400))
         assertFalse(WakeRule.accepts("hey bixby", listOf(1.0, 0.4), 3000))
-        assertFalse(WakeRule.accepts("hey bixby", sure, 100))
+        assertFalse(WakeRule.accepts("hey bixby", sure, 60))
     }
 
     @Test fun nameAlone() {

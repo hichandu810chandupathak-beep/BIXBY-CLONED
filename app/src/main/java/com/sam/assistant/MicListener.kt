@@ -23,7 +23,7 @@ class MicListener(
     /** Set to stop Sam while it talks: these react at once, without the strict checks. */
     private val interrupts: List<String> = emptyList(),
     private val speaker: SpeakerModel? = null,
-    /** Also wake on just "Bixbi". The caller must check the voice. */
+    /** Also wake on just "Bixby". */
     private val soloName: Boolean = false,
     /** Record through the connected Bluetooth headset. */
     private val headset: Boolean = false
@@ -62,11 +62,11 @@ class MicListener(
             speech.setWords(true)
             speaker?.let { speech.setSpeakerModel(it) }
             // A separate listener, so that "hey bixby" is recognised exactly as before.
-            if (soloName && speaker != null) {
+            if (soloName) {
                 solo = Recognizer(model, RATE.toFloat(), (WakeRule.SOLO_GRAMMAR + "[unk]")
                     .joinToString(prefix = "[", postfix = "]") { "\"$it\"" }).apply {
                     setWords(true)
-                    setSpeakerModel(speaker)
+                    speaker?.let { setSpeakerModel(it) }
                 }
             }
             mic.startRecording()
@@ -85,7 +85,7 @@ class MicListener(
                 if (peak > 30) WakeRule.soundAt = WakeRule.readAt
                 loudest = maxOf(loudest, peak)
                 // Boost quiet speech only; room noise stays as it is.
-                val wanted = if (peak > WakeRule.MIN_PEAK) (14000f / peak).coerceIn(1f, 8f) else 1f
+                val wanted = if (peak > WakeRule.MIN_PEAK) (14000f / peak).coerceIn(1f, 12f) else 1f
                 gain += (wanted - gain) * if (wanted < gain) 1f else 0.3f
                 for (i in 0 until count) buffer[i] = (buffer[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
 

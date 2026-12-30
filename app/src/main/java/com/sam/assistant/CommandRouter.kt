@@ -93,6 +93,7 @@ class CommandRouter(private val context: Context) {
         val whole = normalize(text)
         // Read before commands are split at "and", which may be part of a message.
         if (Phrases.wantsSamOff(whole)) { switchOff(respond); return }
+        Reminders.parse(text)?.let { fromAi = true; respond(Auto.handle(context, it)); return }
         Messaging.request(whole)?.let {
             val next = Draft(it.name, it.body, it.app, Lang.isHindi(text), Messaging.second(whole))
             proceed(next, respond)

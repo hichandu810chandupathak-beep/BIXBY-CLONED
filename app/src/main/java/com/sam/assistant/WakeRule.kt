@@ -4,17 +4,17 @@ import kotlin.math.sqrt
 
 /** The rules for waking up, kept in plain Kotlin so they can be tested. */
 object WakeRule {
-    const val MIN_PEAK = 150
-    private const val MIN_CONFIDENCE = 0.6
+    const val MIN_PEAK = 100
+    private const val MIN_CONFIDENCE = 0.5
     /** Look-alikes measured to stop false wakes without blocking a real "hey bixby". */
     val DECOYS = listOf("hey big", "hey baby", "hey siri", "hello", "hey buddy", "hey boy", "hey man", "say something")
 
     /** For the second listener that allows just "Bixbi": words that sound like it, so they are not taken for it. */
     val SOLO_GRAMMAR = listOf("bixby", "hey bixby") + DECOYS +
         listOf("big", "baby", "busy", "pixie", "big boy", "biscuit", "taxi", "bix")
-    private const val SOLO_CONFIDENCE = 0.9
+    private const val SOLO_CONFIDENCE = 0.75
 
-    /** Just "Bixbi", said on its own: no other words or speech around it. Only used with voice match on. */
+    /** Just "Bixbi", said on its own: no other words or speech around it. */
     fun acceptsSolo(text: String, confidences: List<Double>, peak: Int): Boolean =
         text.trim() == "bixby" && peak >= MIN_PEAK && confidences.size == 1 && confidences[0] >= SOLO_CONFIDENCE
 

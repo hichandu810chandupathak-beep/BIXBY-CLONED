@@ -53,6 +53,7 @@ class WakeWordForegroundService : Service() {
     }
 
     private var wakeRequested = false
+    @Volatile private var hints = ArrayList<String>()
     /** Seconds for which the phone's sound has differed from what the listener was started for. */
     private var soundChanged = 0
     /** True during a conversation started by holding the earbud button. */
@@ -87,9 +88,20 @@ class WakeWordForegroundService : Service() {
             sendStatus("Voice listening stopped.")
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_SAY) {
+            if (!listening) { stopSelf(startId); return START_NOT_STICKY }
+            val words = intent.getStringExtra(EXTRA_STATUS).orEmpty()
+            val engine = tts
+            if (!awaitingCommand && !inCall() && ttsReady && engine != null) {
+                Voice.apply(engine, this, words)
+                engine.speak(Voice.clean(words), TextToSpeech.QUEUE_ADD, null, "sam_reminder")
+            }
+            return START_STICKY
+        }
+        Auto.schedule(this)
         // Android may refuse a microphone service restarted in the background.
         if (runCatching { startAsForeground() }.isFailure) { stopSelf(); return START_NOT_STICKY }
-        Thread { runCatching { AppIndex.apps(this, true) } }.start()
+        Thread { runCatching { AppIndex.apps(this, true); hints = SpeechHints.build(this) } }.start()
         startListening()
         handler.removeCallbacks(watch)
         handler.postDelayed(watch, 1000L)
@@ -167,7 +179,7 @@ class WakeWordForegroundService : Service() {
     }
 
     private fun listenForWakeWord() {
-        if (!listening || awaitingCommand || micListener != null || inCall()) return
+        if (!listening || awaitingCommand || micListener != null || inCall() || micOffForTaps()) return
         val loaded = model ?: return
         if (VoiceId.enrolling) return
         if (android.os.SystemClock.elapsedRealtime() < pausedUntil) return
@@ -177,13 +189,19 @@ class WakeWordForegroundService : Service() {
             stopWakeWord()
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
-        }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null, soloName = VoiceId.enrolled(this),
+        }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null, soloName = true,
             headset = BtMic.active)
     }
 
     /** Moves the mic to or from a Bluetooth headset; not during calls or voice enrolment. */
     private fun routeMic() = BtMic.update(audioManager(),
         listening && !inCall() && !VoiceId.enrolling && headsetAsked)
+
+    /** The user's choice: no wake word while music plays on Bluetooth, to see if the earbud taps then work. */
+    private fun micOffForTaps() = SamSettings.optIn(this, "free_taps") && audioManager().isMusicActive &&
+        audioManager().getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == 26 /* BLE headset */
+        }
 
     /** Ringing, a phone call or an internet call. */
     private fun inCall() = audioManager().mode != AudioManager.MODE_NORMAL
@@ -193,7 +211,7 @@ class WakeWordForegroundService : Service() {
         override fun run() {
             if (!listening) return
             if (routeMic() && !awaitingCommand) stopWakeWord()
-            if (VoiceId.enrolling) stopWakeWord()
+            if (VoiceId.enrolling || (!awaitingCommand && micOffForTaps())) stopWakeWord()
             else if (inCall()) {
                 if (awaitingCommand) { tts?.stop(); resume.run() }
                 stopWakeWord()
@@ -313,12 +331,14 @@ class WakeWordForegroundService : Service() {
                 }
             })
             val language = SamSettings.language(this)
-            it.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L))
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+            if (Build.VERSION.SDK_INT >= 33) request.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, hints)
+            it.startListening(request)
         }
     }
 
@@ -468,6 +488,7 @@ class WakeWordForegroundService : Service() {
         const val ACTION_STATUS = "com.sam.assistant.action.LISTENING_STATUS"
         const val ACTION_COMMAND_RESULT = "com.sam.assistant.action.COMMAND_RESULT"
         const val EXTRA_STATUS = "status"
+        const val ACTION_SAY = "com.sam.assistant.action.SAY"
         const val EXTRA_HEADSET = "headset"
         private const val CHANNEL_ID = "sam_voice_listener"
         private const val NOTIFICATION_ID = 4102

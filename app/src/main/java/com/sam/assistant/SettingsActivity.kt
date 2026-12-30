@@ -39,6 +39,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Auto.schedule(this)
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(32)) }
         card = page
         setContentView(sheet())
@@ -134,6 +135,21 @@ class SettingsActivity : Activity() {
         section("🧠  Chat memory")
         val saved = text("Phone me save baatein: ${ChatMemory.count(this)}", 14f, R.color.secondary_text)
         button("Memory mitao") { ChatMemory.clear(this); saved.text = "Phone me save baatein: 0" }
+
+        section("📰  News and reminders")
+        toggle("News notifications (every hour, 7 AM to 10 PM)", "news")
+        val reminders = text("Reminders set: ${Auto.count(this)}", 14f, R.color.secondary_text)
+        button("Clear all reminders") {
+            Auto.handle(this, Reminders.Request.Clear); reminders.text = "Reminders set: 0"
+        }
+
+        section("🎧  Earbuds")
+        card.addView(Switch(this).apply {
+            text = "Free earbud taps while music plays (no wake word then)"
+            textSize = 16f; setTextColor(getColor(R.color.primary_text))
+            isChecked = SamSettings.optIn(context, "free_taps")
+            setOnCheckedChangeListener { _, checked -> SamSettings.put(context, "free_taps", checked) }
+        })
 
         section("📱  Phone setup")
         button("Default assistant (orb ke liye zaroori)") { open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
