@@ -8,12 +8,10 @@ object Brightness {
     fun next(command: String, now: Int): Int {
         val words = command.split(' ').toSet()
         fun has(vararg options: String) = options.any { it in words }
-        val percent = Regex("\\d+").find(command)?.value?.toIntOrNull()
-        val level = when {
-            percent != null -> percent.coerceIn(0, 100) * MAX / 100
+        val level = Levels.target(command, now, MAX) ?: when {
             has("full", "max", "maximum", "poori", "puri", "फुल", "पूरी") -> MAX
             has("minimum", "min") -> 1
-            has("down", "decrease", "low", "kam", "ghatao", "dheemi", "कम", "घटाओ", "धीमी") -> now - STEP
+            Levels.direction(command) < 0 -> now - STEP
             has("half", "aadhi", "आधी") -> MAX / 2
             else -> now + STEP
         }

@@ -92,7 +92,18 @@ class MicListener(
                 var voice: FloatArray? = null
                 if (interrupts.isNotEmpty()) {
                     val heard = json.optString("text") + " " + json.optString("partial")
-                    phrase = (listOf("hey sam") + interrupts).firstOrNull { it in heard }
+                    val hit = (listOf("hey sam") + interrupts).firstOrNull { it in heard }
+                    if (headset) phrase = hit
+                    else if (hit != null || finished) {
+                        // On the speaker Sam hears itself, so only a sure, two-word call may cut it off.
+                        val checked = if (finished) json else JSONObject(speech.finalResult)
+                        val words = checked.optJSONArray("result")
+                        phrase = WakeRule.interrupting((0 until (words?.length() ?: 0)).map {
+                            val word = words!!.getJSONObject(it)
+                            word.optString("word") to word.optDouble("conf", 0.0)
+                        })
+                    }
+                    if (phrase != null) WakeRule.last = "Stopped while speaking: heard \"$phrase\"."
                 } else if (finished) {
                     val words = json.optJSONArray("result")
                     val confidences = (0 until (words?.length() ?: 0)).map { words!!.getJSONObject(it) }

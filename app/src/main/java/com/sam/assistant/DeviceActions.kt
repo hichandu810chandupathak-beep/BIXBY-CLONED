@@ -27,7 +27,7 @@ class DeviceActions(private val context: Context) {
             has("torch", "flashlight", "टॉर्च") -> setTorch(!has("off", "band", "बंद"), respond)
             has("timer", "टाइमर") -> setTimer(command, words, respond)
             has("alarm", "अलार्म") -> setAlarm(raw, words, respond)
-            has("volume", "awaaz", "आवाज़", "आवाज") -> changeVolume(words, respond)
+            has("volume", "awaaz", "आवाज़", "आवाज", "वॉल्यूम") -> changeVolume(command, words, respond)
             has("battery", "बैटरी") -> battery(respond)
             command in setOf("time", "what time is it", "what is the time", "time kya hai",
                 "time kya hua hai", "kitne baje hain", "kitne baje hai", "समय क्या है") ->
@@ -94,7 +94,8 @@ class DeviceActions(private val context: Context) {
         start(intent, "Setting an alarm for %02d:%02d.".format(hour, minute), respond)
     }
 
-    private fun changeVolume(words: Set<String>, respond: (String) -> Unit) {
+    private fun changeVolume(command: String, words: Set<String>, respond: (String) -> Unit) {
+        if (Levels.percent(command) != null) { setVolume(command, respond); return }
         fun has(vararg options: String) = options.any { it in words }
         val direction = when {
             has("unmute") -> AudioManager.ADJUST_UNMUTE
@@ -107,6 +108,18 @@ class DeviceActions(private val context: Context) {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
         }.onSuccess { respond("Media volume updated.") }
+            .onFailure { respond("Couldn't change the volume.") }
+    }
+
+    /** The phone has only a few volume steps, so the percentage is rounded to the nearest one. */
+    private fun setVolume(command: String, respond: (String) -> Unit) {
+        runCatching {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val next = Levels.target(command, audio.getStreamVolume(AudioManager.STREAM_MUSIC), max) ?: return
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, next, AudioManager.FLAG_SHOW_UI)
+            Math.round(next * 100f / max)
+        }.onSuccess { respond("Volume $it% hai.") }
             .onFailure { respond("Couldn't change the volume.") }
     }
 
@@ -123,7 +136,8 @@ class DeviceActions(private val context: Context) {
             Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
                 Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
             check(Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, next))
-        }.onSuccess { respond("Brightness badal di.") }
+            Math.round(next * 100f / 255)
+        }.onSuccess { respond("Brightness $it% hai.") }
             .onFailure { respond("Brightness nahi badal payi.") }
     }
 

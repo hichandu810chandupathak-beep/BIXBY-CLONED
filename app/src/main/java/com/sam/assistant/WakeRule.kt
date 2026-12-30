@@ -28,6 +28,14 @@ object WakeRule {
         return peak >= MIN_PEAK && confidences.size >= 2 && confidences.all { it >= MIN_CONFIDENCE }
     }
 
+    private const val INTERRUPT_CONFIDENCE = 0.8
+
+    /** "hey sam", "sam stop" or "stop sam", both words sure. A lone "stop" is too easy to mishear. */
+    fun interrupting(words: List<Pair<String, Double>>): String? = words.zipWithNext()
+        .filter { (a, b) -> a.second >= INTERRUPT_CONFIDENCE && b.second >= INTERRUPT_CONFIDENCE }
+        .map { (a, b) -> a.first + " " + b.first }
+        .firstOrNull { it == "hey sam" || it == "sam stop" || it == "stop sam" }
+
     /** 0 means the same voice; larger means more different. */
     fun distance(a: FloatArray, b: FloatArray): Float {
         if (a.size != b.size || a.isEmpty()) return 2f

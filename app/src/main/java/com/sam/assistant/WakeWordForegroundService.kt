@@ -329,7 +329,7 @@ class WakeWordForegroundService : Service() {
         // Sam chose to stay quiet: keep listening for a little, without speaking.
         if (result.isBlank()) { handler.removeCallbacks(resume); quietTurn(SpeechRecognizer.ERROR_NO_MATCH); return }
         quietTurns = 0
-        keepScreenOn()
+        keepScreenOn(90_000L + result.length * 150L)
         sendBroadcast(Intent(ACTION_COMMAND_RESULT).setPackage(packageName).putExtra(EXTRA_STATUS, result))
         updateTranscript(result)
         handler.removeCallbacks(resume)
@@ -343,7 +343,8 @@ class WakeWordForegroundService : Service() {
         // A little softer, so the mic can still hear "Sam stop".
         val softer = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.75f) }
         engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, softer, "sam_voice_reply")
-        handler.postDelayed(resume, 60_000L)
+        // A safety net only; a long answer must not be cut off by it.
+        handler.postDelayed(resume, 60_000L + spoken.length * 150L)
     }
 
     private fun audioManager() = getSystemService(AUDIO_SERVICE) as AudioManager
@@ -407,12 +408,12 @@ class WakeWordForegroundService : Service() {
 
     /** Keeps the screen from timing out while Sam and the user are talking. */
     @Suppress("DEPRECATION")
-    private fun keepScreenOn() {
+    private fun keepScreenOn(millis: Long = 90_000L) {
         runCatching {
             val lock = screenLock ?: (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "sam:conversation")
                 .apply { setReferenceCounted(false) }.also { screenLock = it }
-            lock.acquire(90_000L)
+            lock.acquire(millis)
         }
     }
 
