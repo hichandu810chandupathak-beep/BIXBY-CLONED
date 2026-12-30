@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.graphics.PixelFormat
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.speech.tts.UtteranceProgressListener
@@ -24,10 +23,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
-import android.view.LayoutInflater
-import android.view.View
-import android.view.WindowManager
-import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import java.util.Locale
 
@@ -59,8 +54,6 @@ class WakeWordForegroundService : Service() {
     private var wakeRequested = false
     private var micOpen = false
     private var awaitingCommand = false
-    private var windowManager: WindowManager? = null
-    private var floatingOrb: View? = null
     private lateinit var commandRouter: CommandRouter
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -70,7 +63,6 @@ class WakeWordForegroundService : Service() {
         createNotificationChannel()
         androidx.core.content.ContextCompat.registerReceiver(this, power,
             android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         commandRouter = CommandRouter(this)
         tts = Voice.create(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
@@ -127,46 +119,18 @@ class WakeWordForegroundService : Service() {
         else startForeground(NOTIFICATION_ID, notification)
     }
 
+    /** The orb is the assistant's own window, so it needs Sam to be the chosen digital assistant. */
     private fun showFloatingOrb() {
-        if (floatingOrb != null || MainActivity.visible || !SamSettings.flag(this, "orb")) return
-        // Only the accessibility service can draw the orb over other apps.
-        val accessibility = AssistantAccessibilityService.instance ?: return
-        try {
-            val host: android.content.Context = accessibility
-            val manager = host.getSystemService(WINDOW_SERVICE) as WindowManager
-            val view = LayoutInflater.from(this).inflate(R.layout.layout_floating_orb, null)
-            val params = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-                PixelFormat.TRANSLUCENT).apply { dimAmount = 0.35f }
-            if (Build.VERSION.SDK_INT >= 31 && manager.isCrossWindowBlurEnabled) {
-                params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                params.blurBehindRadius = 60
-            } else params.dimAmount = 0.7f
-            // Tapping the blurred area closes Sam.
-            view.setOnClickListener { interrupt(false) }
-            view.findViewById<View>(R.id.floatingOrbCore).setOnClickListener {
-                if (tts?.isSpeaking == true) interrupt(false)
-            }
-            manager.addView(view, params)
-            floatingOrb = view
-            windowManager = manager
-        } catch (_: Exception) { floatingOrb = null }
+        if (MainActivity.visible || !SamSettings.flag(this, "orb")) return
+        runCatching {
+            SamInteractionService.instance?.showSession(Bundle().apply { putBoolean(SamSession.ORB, true) }, 0)
+        }
     }
 
-    private fun orb() = floatingOrb?.findViewById<SamOrbView>(R.id.floatingOrbCore)
-    private fun orbMode(mode: SamOrbView.Mode) { orb()?.mode = mode }
-
-    private fun updateTranscript(message: String) {
-        floatingOrb?.findViewById<TextView>(R.id.orbTranscript)?.text = message
-    }
-
-    private fun hideFloatingOrb() {
-        floatingOrb?.let { try { windowManager?.removeView(it) } catch (_: Exception) { } }
-        floatingOrb = null
-    }
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun orb() = SamSession.view?.findViewById<SamOrbView>(R.id.floatingOrbCore)
+    private fun orbMode(mode: SamOrbView.Mode) { SamSession.show(state = mode) }
+    private fun updateTranscript(message: String) { SamSession.show(words = message) }
+    private fun hideFloatingOrb() { SamSession.close() }
 
     /** Offline wake-word listening. It reads the phone mic directly, so it makes no beeps
      *  and does not switch Bluetooth audio into call mode. */
@@ -292,7 +256,7 @@ class WakeWordForegroundService : Service() {
         handler.postDelayed(resume, 30_000L)
         if (Build.VERSION.SDK_INT >= 26) audioManager().requestAudioFocus(hearing)
         speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
+        speechRecognizer = Speech.create(this).also {
             it.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     buzz(true)

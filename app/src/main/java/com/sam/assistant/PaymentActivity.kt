@@ -1,7 +1,6 @@
 package com.sam.assistant
 
 import android.app.Activity
-import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -11,7 +10,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Payment safe mode switch, and the settings used before a UPI payment, in one place. */
+/** Stops and restarts Sam around a payment. */
 class PaymentActivity : Activity() {
     private lateinit var status: TextView
 
@@ -30,24 +29,13 @@ class PaymentActivity : Activity() {
             isAllCaps = false
             setOnClickListener { runCatching(action) }
         })
-        lateinit var auto: Button
-        fun autoLabel() = "Auto-pause: " + if (SamSettings.flag(this, "payment_safe")) "ON" else "OFF"
-        auto = Button(this).apply {
-            text = autoLabel()
-            isAllCaps = false
-            setOnClickListener {
-                SamSettings.put(context, "payment_safe", !SamSettings.flag(context, "payment_safe"))
-                auto.text = autoLabel()
-            }
-        }
-        column.addView(auto)
-        button("1. Sam ki listening Stop karo") {
+        button("Sam ki listening Stop karo") {
             getSharedPreferences("sam_setup", MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", false).apply()
             startService(Intent(this, WakeWordForegroundService::class.java)
                 .setAction(WakeWordForegroundService.ACTION_STOP))
-            status.postDelayed({ refresh(listeningStopped = true) }, 300L)
+            status.postDelayed({ refresh() }, 300L)
         }
-        button("2. Accessibility settings kholo") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("Default assistant settings") { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
         button("App info kholo") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
@@ -63,16 +51,9 @@ class PaymentActivity : Activity() {
         refresh()
     }
 
-    private fun refresh(listeningStopped: Boolean = false) {
-        val me = ComponentName(this, AssistantAccessibilityService::class.java)
-        val accessibility = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == me }
-        val listening = !listeningStopped &&
-            getSharedPreferences("sam_setup", MODE_PRIVATE).getBoolean("voice_listening_enabled", false)
-        fun word(on: Boolean) = if (on) "ON" else "OFF"
-        status.text = "Listening: ${word(listening)}\nAccessibility: ${word(accessibility)}\n\n" +
-            "Auto-pause ON ho aur Accessibility chalu ho, to UPI ya bank app khulte hi Sam ruk jata hai aur " +
-            "Accessibility khud band karta hai. Payment ke baad Accessibility dobara haath se ON karni hogi. " +
-            "Isse payment chalne ki guarantee nahi hai."
+    private fun refresh() {
+        val listening = getSharedPreferences("sam_setup", MODE_PRIVATE).getBoolean("voice_listening_enabled", false)
+        status.text = "Listening: ${if (listening) "ON" else "OFF"}\n" +
+            "Digital assistant: ${if (SamInteractionService.instance != null) "Sam" else "Sam nahi"}"
     }
 }

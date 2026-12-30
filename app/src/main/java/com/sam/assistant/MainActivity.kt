@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             listeningRequested = true
             getSharedPreferences("sam_setup", MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", true).apply()
             chatAdapter.addMessage("Voice listening started. Say “Hey Sam”, wait for the tone, then speak.")
+            if (SamInteractionService.instance == null) chatAdapter.addMessage(
+                "Doosri apps ke upar orb ke liye Sam ko Digital assistant chuniye: Settings → Default assistant.")
             scrollChatToBottom()
         } catch (error: Exception) {
             listeningRequested = false

@@ -60,7 +60,7 @@ object MediaActions {
         for (app in order + listOf<String?>(null)) {
             if (runCatching { context.startActivity(Intent(intent).setPackage(app)) }.isSuccess) {
                 respond("$what chalane ke liye bhej diya.")
-                if (app != null) ensurePlaying(context.applicationContext, app, music.query)
+                if (app != null) ensurePlaying(context.applicationContext, music.query)
                 return
             }
         }
@@ -89,38 +89,27 @@ object MediaActions {
         val choices = listOfNotNull(Intent(search).putExtra(SearchManager.QUERY, query).setPackage(app),
             web.takeIf { app == YOUTUBE }, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         if (choices.none { runCatching { context.startActivity(it) }.isSuccess }) { respond("$label nahi khul paya."); return }
-        val canTap = AssistantAccessibilityService.instance != null
-        respond(if (app == YOUTUBE && !canTap) "YouTube me seedha chalane ke liye Sam ki Accessibility on karo."
+        respond(if (app == YOUTUBE) "YouTube par $query khol diya. Na chale to video dabaiye."
             else "$label par ${query.ifBlank { "gaana" }} chala raha hoon.")
-        ensurePlayingIn(context.applicationContext, app, query, music.query.isBlank())
+        ensurePlayingIn(context.applicationContext, app, music.query.isBlank())
     }
 
-    /** Checks twice whether it started; otherwise taps the result, or presses Play in that app only. */
-    private fun ensurePlayingIn(context: Context, app: String, query: String, anything: Boolean) {
-        val handler = Handler(Looper.getMainLooper())
+    /** With no song named, asks that app to play if it is still silent. */
+    private fun ensurePlayingIn(context: Context, app: String, anything: Boolean) {
+        if (!anything || app == YOUTUBE) return
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        for (delay in listOf(5000L, 9000L)) handler.postDelayed({
-            if (audio.isMusicActive) return@postDelayed
-            val screen = AssistantAccessibilityService.instance
-            val tapped = screen != null && (screen.tapResult(app, query) ||
-                (app == YOUTUBE && screen.tapVideo(app)) || screen.tapPlay(app))
-            if (!tapped && anything && app != YOUTUBE) for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!audio.isMusicActive) for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
                 context.sendOrderedBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(app)
                     .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY)), null)
-        }, delay)
+        }, 5000L)
     }
 
-    /** If nothing is playing after a while, choose the requested song or press Play on screen. */
-    private fun ensurePlaying(context: Context, app: String, query: String) {
-        val handler = Handler(Looper.getMainLooper())
+    /** The media key resumes the previous track, so it is only right when no song was named. */
+    private fun ensurePlaying(context: Context, query: String) {
+        if (query.isNotBlank()) return
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        handler.postDelayed({
-            if (!audio.isMusicActive) AssistantAccessibilityService.instance?.let {
-                if (query.isBlank()) it.tapPlay(app) else it.tapResult(app, query)
-            }
-        }, 5000L)
-        // The media key resumes the previous track, so it is only right when no song was named.
-        if (query.isBlank()) handler.postDelayed({
+        Handler(Looper.getMainLooper()).postDelayed({
             if (!audio.isMusicActive) key(context, KeyEvent.KEYCODE_MEDIA_PLAY)
         }, 8000L)
     }

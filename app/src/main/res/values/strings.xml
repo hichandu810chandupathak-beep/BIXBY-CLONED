@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sam</string>
-    <string name="accessibility_service_description">Lets Sam go back, open split screen, and press Play in a music app that you asked it to play. It also turns itself off when a UPI or banking app opens.</string>
 </resources>

@@ -37,9 +37,13 @@
   </receiver>
   <service android:name=".WakeWordForegroundService" android:enabled="true" android:exported="false"
    android:stopWithTask="false" android:foregroundServiceType="microphone"/>
-  <service android:name=".AssistantAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
-   <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
-   <meta-data android:name="android.accessibilityservice" android:resource="@xml/assistant_accessibility_service"/>
+  <service android:name=".SamInteractionService" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
+   <intent-filter><action android:name="android.service.voice.VoiceInteractionService"/></intent-filter>
+   <meta-data android:name="android.voice_interaction" android:resource="@xml/sam_interaction"/>
+  </service>
+  <service android:name=".SamSessionService" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true"/>
+  <service android:name=".SamRecognitionService" android:exported="true">
+   <intent-filter><action android:name="android.speech.RecognitionService"/></intent-filter>
   </service>
  </application>
 </manifest>

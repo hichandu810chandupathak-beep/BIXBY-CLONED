@@ -120,8 +120,7 @@ class SettingsActivity : Activity() {
         text("With a key, questions Sam cannot handle are sent to Google.", 12f, R.color.secondary_text)
 
         section("Phone setup")
-        button("Default assistant") { open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
-        button("Accessibility (split screen, back, play)") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("Default assistant (orb ke liye zaroori)") { open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
         button("Battery optimisation") { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         button("Permissions") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
         button("Phone voice settings") { open(Intent("com.android.settings.TTS_SETTINGS")) }

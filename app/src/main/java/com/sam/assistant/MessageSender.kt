@@ -5,11 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.provider.Telephony
 
-/** Opens the chosen app with a confirmed message, and presses Send when accessibility allows it. */
+/** Opens the chosen app with a confirmed message typed in; the user presses Send. */
 object MessageSender {
     private val NAMES = linkedMapOf(Messaging.SMS to "SMS", Messaging.GOOGLE to "Google Messages",
         Messaging.WHATSAPP to "WhatsApp", Messaging.INSTAGRAM to "Instagram", Messaging.MESSENGER to "Messenger")
@@ -41,17 +39,6 @@ object MessageSender {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { context.startActivity(intent) }.isFailure)
             return say("${label(app)} नहीं खुल पाया।", "I couldn't open ${label(app)}.")
-        val service = AssistantAccessibilityService.instance
-        if (service == null || target == null)
-            return say("मैसेज लिख दिया है, Send आप दबाइए।", "The message is typed; please press Send.")
-        pressSend(target, body, 0)
-        return say("भेज रहा हूँ। अगर न जाए तो Send दबा दीजिए।", "Sending. If it stays there, press Send.")
-    }
-
-    private fun pressSend(app: String, body: String, attempt: Int) {
-        Handler(Looper.getMainLooper()).postDelayed({
-            val sent = AssistantAccessibilityService.instance?.pressSend(app, body) == true
-            if (!sent && attempt < 2) pressSend(app, body, attempt + 1)
-        }, 2000L)
+        return say("मैसेज लिख दिया है, Send आप दबाइए।", "The message is typed; please press Send.")
     }
 }

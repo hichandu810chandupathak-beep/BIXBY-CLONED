@@ -1,6 +1,5 @@
 package com.sam.assistant
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,7 +15,6 @@ import android.os.Looper
 import android.util.Log
 import android.provider.MediaStore
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -89,6 +87,7 @@ class CommandRouter(private val context: Context) {
     private fun run(text: String, respond: (String) -> Unit) {
         val whole = normalize(text)
         // Read before commands are split at "and", which may be part of a message.
+        if (Phrases.wantsSamOff(whole)) { switchOff(respond); return }
         Messaging.request(whole)?.let {
             val next = Draft(it.name, it.body, it.app, Lang.isHindi(text), Messaging.second(whole))
             proceed(next, respond)
@@ -187,22 +186,23 @@ class CommandRouter(private val context: Context) {
     /** The phone's own camera. A photo is taken only when asked. */
     private fun openCamera(request: Messaging.Camera, respond: (String) -> Unit) {
         keepListening = false
+        if (request.click) {
+            val side = if (request.front) "Front camera" else "Back camera"
+            // Sam's own camera: the phone camera's shutter cannot be pressed from outside.
+            runCatching {
+                context.startActivity(Intent(context, CameraActivity::class.java)
+                    .putExtra(CameraActivity.EXTRA_FRONT, request.front).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onSuccess { respond("$side se photo le raha hoon.") }.onFailure { respond("Camera nahi khul paya.") }
+            return
+        }
         val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val side = if (request.front) 1 else 0
         intent.putExtra("android.intent.extras.CAMERA_FACING", side)
             .putExtra("android.intent.extra.USE_FRONT_CAMERA", request.front)
             .putExtra("android.intent.extras.LENS_FACING_FRONT", side)
-        val app = context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName
         if (runCatching { context.startActivity(intent) }.isFailure) { respond("Camera nahi khul paya."); return }
         val name = if (request.front) "Front camera" else "Back camera"
-        if (app == null || AssistantAccessibilityService.instance == null) {
-            respond(if (request.click) "Camera khol diya. Photo click karne ke liye Sam ki Accessibility on karo."
-                else "Camera khol diya.")
-            return
-        }
-        mainHandler.postDelayed({ AssistantAccessibilityService.instance?.cameraSide(app, request.front) }, 1500L)
-        if (request.click) mainHandler.postDelayed({ AssistantAccessibilityService.instance?.shutter(app) }, 3500L)
-        respond(if (request.click) "$name se photo le raha hoon." else "$name khol raha hoon.")
+        respond("$name khol diya.")
     }
 
     /** Google-grounded answer if the key allows it, else today's Google News. Never opens the browser. */
@@ -236,28 +236,21 @@ class CommandRouter(private val context: Context) {
         respond(replies.joinToString(" "))
     }
 
+    /** Says goodbye first, then stops listening until the user starts Sam again. */
+    private fun switchOff(respond: (String) -> Unit) {
+        keepListening = false
+        context.getSharedPreferences("sam_setup", Context.MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", false).apply()
+        respond("Sam band ho raha hai.")
+        val app = context.applicationContext
+        mainHandler.postDelayed({
+            runCatching { app.startService(Intent(app, WakeWordForegroundService::class.java)
+                .setAction(WakeWordForegroundService.ACTION_STOP)) }
+        }, 3_000L)
+    }
+
     private fun splitScreen(names: List<String>, respond: (String) -> Unit) {
         keepListening = false
-        if (names.size != 2) { respond("Split screen ke liye do apps ke naam bolo."); return }
-        val apps = names.map { name ->
-            val wanted = normalize(name)
-            AppIndex.apps(context).map { it to score(wanted, normalize(it.label), normalize(it.packageName.substringAfterLast('.'))) }
-                .filter { it.second >= 65 }.maxByOrNull { it.second }?.first
-                ?: run { respond("$name app nahi mila."); return }
-        }
-        val service = AssistantAccessibilityService.instance
-        if (service == null) {
-            runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            respond("Split screen ke liye Sam ki Accessibility service on karo."); return
-        }
-        val intents = apps.map { context.packageManager.getLaunchIntentForPackage(it.packageName)
-            ?: run { respond(it.label + " nahi khul sakta."); return } }
-        context.startActivity(intents[0].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        Thread.sleep(1500L)
-        if (!service.splitScreen()) { respond("Is phone ne split screen allow nahi kiya."); return }
-        Thread.sleep(1200L)
-        context.startActivity(intents[1].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT))
-        respond(apps[0].label + " aur " + apps[1].label + " split screen me khol raha hoon.")
+        respond("Split screen " + names.joinToString(" aur ") + " ke liye abhi nahi hota.")
     }
 
     private fun executeCommand(raw: String, useBrain: Boolean, respond: (String) -> Unit) {
@@ -424,9 +417,6 @@ class CommandRouter(private val context: Context) {
         val app = best(AppIndex.apps(context)) ?: (if (exactOnly) null else best(AppIndex.apps(context, true))) ?: return false
         val intent = context.packageManager.getLaunchIntentForPackage(app.packageName) ?: return false
         launchIntent(intent, "Opening " + app.label + ".", respond)
-        // Right after asking Android to open it, so Sam is already off while the app is still starting.
-        if (SamSettings.flag(context, "payment_safe") && PaymentApps.isPaymentApp(context, app.packageName))
-            AssistantAccessibilityService.instance?.pauseForPayment()
         return true
     }
 
@@ -457,15 +447,7 @@ class CommandRouter(private val context: Context) {
     }
 
     private fun goBack(respond: (String) -> Unit) {
-        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        val enabled = manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { it.resolveInfo.serviceInfo.packageName == context.packageName &&
-                it.resolveInfo.serviceInfo.name == AssistantAccessibilityService::class.java.name }
-        if (enabled && AssistantAccessibilityService.instance?.goBack() == true) respond("Going back.")
-        else {
-            runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            respond("Enable Sam's Accessibility service in Settings to use the Back voice command.")
-        }
+        respond("Back dabana abhi Sam nahi kar sakta.")
     }
 
     private fun hasInternet(): Boolean {

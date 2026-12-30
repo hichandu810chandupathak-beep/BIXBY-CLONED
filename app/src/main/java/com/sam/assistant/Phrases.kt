@@ -2,6 +2,14 @@ package com.sam.assistant
 
 /** Text-only parsing of commands. Inputs are lower case, without punctuation except commas. */
 object Phrases {
+    private val stopService = Regex("^(?:hey )?(?:sam )?(?:(?:apni|अपनी) )?" +
+        "(?:(?:service|सर्विस) (?:band|off|stop|बंद|ऑफ)(?: (?:karo|kar do|ho jao|करो|कर दो))?" +
+        "|(?:stop|turn off|switch off) (?:the |your )?service)$")
+
+    /** "Sam, apni service band karo" switches Sam off completely. */
+    fun wantsSamOff(text: String) = stopService.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
+        .replace(Regex("\\s+"), " ").trim())
+
     private val joiner = Regex("\\s*,\\s*|\\s+(?:and then|after that|uske baad|aur phir|then|and|aur|phir|fir|or|और फिर|उसके बाद|और|फिर)\\s+")
     private val command = Regex(
         "^(?:open|launch|start|call|phone|play|take|torch) .+|" +
