@@ -9,6 +9,7 @@ import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.view.LayoutInflater
 import android.view.View
+import android.view.WindowManager
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 
@@ -28,7 +29,6 @@ class SamSession(context: Context) : VoiceInteractionSession(context) {
         val content = LayoutInflater.from(context).inflate(R.layout.layout_floating_orb, null)
         content.setBackgroundColor(0xB3000000.toInt())
         content.keepScreenOn = true
-        content.setOnClickListener { hush() }
         content.findViewById<View>(R.id.floatingOrbCore).setOnClickListener { hush() }
         view = content
         show(text, mode)
@@ -38,6 +38,7 @@ class SamSession(context: Context) : VoiceInteractionSession(context) {
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         current = this
+        window?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Without our mark, the user called Sam with a button.
         if (args?.getBoolean(ORB) != true) wake()
     }

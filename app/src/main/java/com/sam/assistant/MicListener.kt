@@ -18,15 +18,13 @@ class MicListener(
     private val model: Model,
     private val onWake: (String, FloatArray?) -> Unit,
     private val onError: () -> Unit,
-    /** True while the phone is playing sound, to remove that sound from the microphone. */
+    /** Whether the phone was playing sound when this listener started; only noted in the diagnostics. */
     val echoCancel: Boolean = false,
     /** Set to stop Sam while it talks: these react at once, without the strict checks. */
     private val interrupts: List<String> = emptyList(),
     private val speaker: SpeakerModel? = null,
     /** Also wake on just "Sam". The caller must check the voice. */
     private val soloName: Boolean = false,
-    /** Use the ordinary microphone source; some phones mute system sounds for the recognition source. */
-    private val plainMic: Boolean = false,
     /** Record through the connected Bluetooth headset. */
     private val headset: Boolean = false
 ) {
@@ -47,12 +45,13 @@ class MicListener(
         var solo: Recognizer? = null
         try {
             val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val source = if (echoCancel || headset) MediaRecorder.AudioSource.VOICE_COMMUNICATION else if (plainMic) MediaRecorder.AudioSource.MIC
-                else MediaRecorder.AudioSource.VOICE_RECOGNITION
+            // The call source re-routes the phone's sound (a cut in videos, a lost first word), so only a headset uses it.
+            val source = if (headset) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
             val mic = AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, RATE))
             recorder = mic
             check(mic.state == AudioRecord.STATE_INITIALIZED)
-            if (echoCancel && AcousticEchoCanceler.isAvailable()) {
+            // Always on, so the recorder is not restarted each time some sound starts or stops.
+            if (AcousticEchoCanceler.isAvailable()) {
                 canceler = AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true }
             }
             // Similar sounding phrases are listed so they are recognised as themselves, not as "hey sam".

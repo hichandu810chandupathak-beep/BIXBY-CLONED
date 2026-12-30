@@ -14,7 +14,10 @@ class AssistActivity : Activity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             getSharedPreferences("sam_setup", MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", true).apply()
             ContextCompat.startForegroundService(this, Intent(this, WakeWordForegroundService::class.java)
-                .setAction(WakeWordForegroundService.ACTION_ASSIST))
+                .setAction(WakeWordForegroundService.ACTION_ASSIST)
+                // The earbud button sends one of these; then the earbuds' mic is used.
+                .putExtra(WakeWordForegroundService.EXTRA_HEADSET, intent?.action == Intent.ACTION_VOICE_COMMAND ||
+                    intent?.action == "android.speech.action.VOICE_SEARCH_HANDS_FREE"))
         } else startActivity(Intent(this, MainActivity::class.java))
         finish()
     }

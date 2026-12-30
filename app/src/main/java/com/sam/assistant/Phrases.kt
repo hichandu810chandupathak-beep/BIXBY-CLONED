@@ -7,6 +7,13 @@ object Phrases {
         "|(?:stop|turn off|switch off) (?:the |your )?service)$")
 
     /** "Sam, apni service band karo" switches Sam off completely. */
+    private val quiet = Regex("^(?:(?:(?:hey|हे) )?(?:sam|सैम) (?:stop|chup|ruko|bas|स्टॉप|चुप|रुको|बस)" +
+        "(?: (?:karo|kar do|ho jao|raho|करो|कर दो|हो जाओ|रहो))?|(?:stop|स्टॉप) (?:sam|सैम))$")
+
+    /** "Sam stop": end the conversation. A bare "stop" is left alone, as it may mean the music. */
+    fun wantsQuiet(text: String) = quiet.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
+        .trim().replace(Regex("\\s+"), " "))
+
     fun wantsSamOff(text: String) = stopService.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
         .replace(Regex("\\s+"), " ").trim())
 

@@ -22,6 +22,8 @@ object SamSettings {
     fun pitch(context: Context): Float = prefs(context).getFloat("pitch", 1f)
     /** On/off settings; all are on unless the user turns them off. */
     fun flag(context: Context, name: String): Boolean = prefs(context).getBoolean(name, true)
+    /** Settings that stay off until the user turns them on. */
+    fun optIn(context: Context, name: String): Boolean = prefs(context).getBoolean(name, false)
     fun put(context: Context, name: String, value: Any) {
         val editor = prefs(context).edit()
         when (value) {

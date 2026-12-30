@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -52,6 +53,9 @@ class WakeWordForegroundService : Service() {
     }
 
     private var wakeRequested = false
+    /** True during a conversation started by holding the earbud button. */
+    private var headsetAsked = false
+    private var screenLock: PowerManager.WakeLock? = null
     private var micOpen = false
     private var awaitingCommand = false
     private lateinit var commandRouter: CommandRouter
@@ -91,6 +95,12 @@ class WakeWordForegroundService : Service() {
         if (intent?.action == ACTION_ASSIST) {
             when {
                 awaitingCommand -> interrupt(true)
+                model != null && intent.getBooleanExtra(EXTRA_HEADSET, false) -> {
+                    headsetAsked = true
+                    routeMic()
+                    // A moment for the earbuds' mic to connect.
+                    handler.postDelayed({ onWake() }, 900L)
+                }
                 model != null -> onWake()
                 else -> wakeRequested = true
             }
@@ -166,17 +176,17 @@ class WakeWordForegroundService : Service() {
             sendStatus("Microphone is busy. Retrying.")
             handler.postDelayed(resume, 3000L)
         }, audioManager().isMusicActive, speaker = if (VoiceId.enrolled(this)) VoiceId.model(this) else null, soloName = VoiceId.enrolled(this),
-            plainMic = true, headset = BtMic.active)
+            headset = BtMic.active)
     }
 
     /** Moves the mic to or from a Bluetooth headset; not during calls or voice enrolment. */
     private fun routeMic() = BtMic.update(audioManager(),
-        listening && !inCall() && !VoiceId.enrolling && SamSettings.flag(this, "bt_mic"))
+        listening && !inCall() && !VoiceId.enrolling && (headsetAsked || SamSettings.optIn(this, "bt_mic_wake")))
 
     /** Ringing, a phone call or an internet call. */
     private fun inCall() = audioManager().mode != AudioManager.MODE_NORMAL
 
-    /** Once a second: stay out of calls, and switch echo cancelling when sound starts or stops. */
+    /** Once a second: stay out of calls and keep the wake listener running. */
     private val watch: Runnable = object : Runnable {
         override fun run() {
             if (!listening) return
@@ -186,8 +196,6 @@ class WakeWordForegroundService : Service() {
                 if (awaitingCommand) { tts?.stop(); resume.run() }
                 stopWakeWord()
             } else if (!awaitingCommand) {
-                val current = micListener
-                if (current != null && current.echoCancel != audioManager().isMusicActive) stopWakeWord()
                 listenForWakeWord()
             }
             handler.postDelayed(this, 1000L)
@@ -201,7 +209,8 @@ class WakeWordForegroundService : Service() {
         stopWakeWord()
         micListener = MicListener(loaded, { heard, _ -> interrupt(heard == "hey sam") }, { stopWakeWord() },
             true,
-            if (ownWordsHaveStop) listOf("sam stop", "stop sam") else listOf("sam stop", "stop sam", "stop"))
+            if (ownWordsHaveStop) listOf("sam stop", "stop sam") else listOf("sam stop", "stop sam", "stop"),
+            headset = BtMic.active)
     }
 
     private fun interrupt(listenAgain: Boolean) {
@@ -252,6 +261,7 @@ class WakeWordForegroundService : Service() {
             answer("Speech recognition is not available."); return
         }
         stopWakeWord()
+        keepScreenOn()
         handler.removeCallbacks(resume)
         handler.postDelayed(resume, 30_000L)
         if (Build.VERSION.SDK_INT >= 26) audioManager().requestAudioFocus(hearing)
@@ -283,6 +293,7 @@ class WakeWordForegroundService : Service() {
                     handler.post { speechRecognizer?.destroy(); speechRecognizer = null }
                     updateTranscript(phrase)
                     sendBroadcast(Intent(ACTION_HEARD).setPackage(packageName).putExtra(EXTRA_STATUS, phrase))
+                    if (Phrases.wantsQuiet(phrase)) { handler.post(resume); return }
                     if (chatting && phrase.lowercase(Locale.ROOT).trim() in setOf("bas", "stop", "bye", "chup", "ruko", "thank you", "shukriya", "बस", "रुको")) {
                         handler.post(resume); return
                     }
@@ -318,6 +329,7 @@ class WakeWordForegroundService : Service() {
         // Sam chose to stay quiet: keep listening for a little, without speaking.
         if (result.isBlank()) { handler.removeCallbacks(resume); quietTurn(SpeechRecognizer.ERROR_NO_MATCH); return }
         quietTurns = 0
+        keepScreenOn()
         sendBroadcast(Intent(ACTION_COMMAND_RESULT).setPackage(packageName).putExtra(EXTRA_STATUS, result))
         updateTranscript(result)
         handler.removeCallbacks(resume)
@@ -385,9 +397,27 @@ class WakeWordForegroundService : Service() {
         speechRecognizer = null
         if (Build.VERSION.SDK_INT >= 26) audioManager().abandonAudioFocusRequest(focus)
         awaitingCommand = false
+        headsetAsked = false
+        routeMic()
+        releaseScreen()
         sendBroadcast(Intent(ACTION_IDLE).setPackage(packageName))
         hideFloatingOrb()
         listenForWakeWord()
+    }
+
+    /** Keeps the screen from timing out while Sam and the user are talking. */
+    @Suppress("DEPRECATION")
+    private fun keepScreenOn() {
+        runCatching {
+            val lock = screenLock ?: (getSystemService(POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "sam:conversation")
+                .apply { setReferenceCounted(false) }.also { screenLock = it }
+            lock.acquire(90_000L)
+        }
+    }
+
+    private fun releaseScreen() {
+        runCatching { screenLock?.takeIf { it.isHeld }?.release() }
     }
 
     private fun sendStatus(message: String) {
@@ -396,6 +426,8 @@ class WakeWordForegroundService : Service() {
     private fun stopListening() {
         listening = false; awaitingCommand = false; handler.removeCallbacksAndMessages(null)
         micOpen = false
+        headsetAsked = false
+        releaseScreen()
         stopWakeWord()
         speechRecognizer?.destroy()
         speechRecognizer = null
@@ -423,6 +455,7 @@ class WakeWordForegroundService : Service() {
         const val ACTION_STATUS = "com.sam.assistant.action.LISTENING_STATUS"
         const val ACTION_COMMAND_RESULT = "com.sam.assistant.action.COMMAND_RESULT"
         const val EXTRA_STATUS = "status"
+        const val EXTRA_HEADSET = "headset"
         private const val CHANNEL_ID = "sam_voice_listener"
         private const val NOTIFICATION_ID = 4102
     }

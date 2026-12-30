@@ -5,9 +5,11 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.BatteryManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
+import android.provider.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,6 +23,7 @@ class DeviceActions(private val context: Context) {
         fun has(vararg options: String) = options.any { it in words }
 
         when {
+            has("brightness", "ब्राइटनेस", "roshni", "रोशनी") -> changeBrightness(command, respond)
             has("torch", "flashlight", "टॉर्च") -> setTorch(!has("off", "band", "बंद"), respond)
             has("timer", "टाइमर") -> setTimer(command, words, respond)
             has("alarm", "अलार्म") -> setAlarm(raw, words, respond)
@@ -105,6 +108,23 @@ class DeviceActions(private val context: Context) {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
         }.onSuccess { respond("Media volume updated.") }
             .onFailure { respond("Couldn't change the volume.") }
+    }
+
+    private fun changeBrightness(command: String, respond: (String) -> Unit) {
+        if (!Settings.System.canWrite(context)) {
+            start(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + context.packageName)),
+                "Ek baar Sam ko \"Modify system settings\" ki permission dijiye, phir dobara boliye.", respond)
+            return
+        }
+        runCatching {
+            val resolver = context.contentResolver
+            val now = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+            val next = Brightness.next(command, now)
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            check(Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, next))
+        }.onSuccess { respond("Brightness badal di.") }
+            .onFailure { respond("Brightness nahi badal payi.") }
     }
 
     private fun battery(respond: (String) -> Unit) {

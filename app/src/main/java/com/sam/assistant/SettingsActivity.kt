@@ -100,7 +100,7 @@ class SettingsActivity : Activity() {
         toggle("Keep listening after a reply", "follow_up")
         toggle("Floating orb", "orb")
         toggle("Vibration alert", "vibrate")
-        toggle("Bluetooth headset mic", "bt_mic")
+        toggle("Earbuds mic se Hey Sam (sound me cut aa sakta hai)", "bt_mic_wake", false)
 
         section("Music app")
         val apps = listOf("Any installed app" to "") + MediaActions.APPS
@@ -200,10 +200,10 @@ class SettingsActivity : Activity() {
         page.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { action() } })
     }
 
-    private fun toggle(label: String, name: String) {
+    private fun toggle(label: String, name: String, standard: Boolean = true) {
         page.addView(Switch(this).apply {
             text = label; textSize = 16f; setTextColor(getColor(R.color.primary_text)); setPadding(0, dp(10), 0, dp(10))
-            isChecked = SamSettings.flag(context, name)
+            isChecked = if (standard) SamSettings.flag(context, name) else SamSettings.optIn(context, name)
             setOnCheckedChangeListener { _, checked -> SamSettings.put(context, name, checked) }
         })
     }
