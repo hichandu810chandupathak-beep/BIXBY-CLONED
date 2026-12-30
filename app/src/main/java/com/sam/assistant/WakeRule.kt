@@ -6,35 +6,35 @@ import kotlin.math.sqrt
 object WakeRule {
     const val MIN_PEAK = 150
     private const val MIN_CONFIDENCE = 0.6
-    /** Look-alikes measured to stop false wakes without blocking a real "hey sam". */
-    val DECOYS = listOf("hey some", "hey ram", "hey siri", "hello", "hey sally", "hey sham", "hey man", "say something")
+    /** Look-alikes measured to stop false wakes without blocking a real "hey bixby". */
+    val DECOYS = listOf("hey big", "hey baby", "hey siri", "hello", "hey buddy", "hey boy", "hey man", "say something")
 
-    /** For the second listener that allows just "Sam": words that sound like it, so they are not taken for it. */
-    val SOLO_GRAMMAR = listOf("sam", "hey sam") + DECOYS +
-        listOf("some", "same", "come", "son", "ham", "some water", "sad", "exam")
+    /** For the second listener that allows just "Bixbi": words that sound like it, so they are not taken for it. */
+    val SOLO_GRAMMAR = listOf("bixby", "hey bixby") + DECOYS +
+        listOf("big", "baby", "busy", "pixie", "big boy", "biscuit", "taxi", "bix")
     private const val SOLO_CONFIDENCE = 0.9
 
-    /** Just "Sam", said on its own: no other words or speech around it. Only used with voice match on. */
+    /** Just "Bixbi", said on its own: no other words or speech around it. Only used with voice match on. */
     fun acceptsSolo(text: String, confidences: List<Double>, peak: Int): Boolean =
-        text.trim() == "sam" && peak >= MIN_PEAK && confidences.size == 1 && confidences[0] >= SOLO_CONFIDENCE
+        text.trim() == "bixby" && peak >= MIN_PEAK && confidences.size == 1 && confidences[0] >= SOLO_CONFIDENCE
 
     /** What Sam last heard, shown in Settings to explain why it did or did not wake. */
     @Volatile var last = "Nothing heard yet."
 
-    /** Exactly "hey sam" (background sounds around it are ignored), reasonably sure and audible. */
+    /** Exactly "hey bixby" (background sounds around it are ignored), reasonably sure and audible. */
     fun accepts(text: String, confidences: List<Double>, peak: Int): Boolean {
         val words = text.split(' ').filter { it.isNotBlank() && it != "[unk]" }
-        if (words != listOf("hey", "sam")) return false
+        if (words != listOf("hey", "bixby")) return false
         return peak >= MIN_PEAK && confidences.size >= 2 && confidences.all { it >= MIN_CONFIDENCE }
     }
 
     private const val INTERRUPT_CONFIDENCE = 0.8
 
-    /** "hey sam", "sam stop" or "stop sam", both words sure. A lone "stop" is too easy to mishear. */
+    /** "hey bixby", "sam stop" or "stop sam", both words sure. A lone "stop" is too easy to mishear. */
     fun interrupting(words: List<Pair<String, Double>>): String? = words.zipWithNext()
         .filter { (a, b) -> a.second >= INTERRUPT_CONFIDENCE && b.second >= INTERRUPT_CONFIDENCE }
         .map { (a, b) -> a.first + " " + b.first }
-        .firstOrNull { it == "hey sam" || it == "sam stop" || it == "stop sam" }
+        .firstOrNull { it == "hey bixby" || it == "bixby stop" || it == "stop bixby" }
 
     /** Health of the wake listener, for the diagnostics and for restarting a dead mic. */
     @Volatile var level = 0

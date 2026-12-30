@@ -93,20 +93,3 @@ val fetchSpeakerModel by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(fetchSpeakerModel) }
-
-// TEMPORARY: print whether the wake model knows the words for the new wake phrase.
-tasks.register("checkWords") {
-    dependsOn(fetchVoskModel)
-    doLast {
-        val files = modelDir.walk().filter { it.isFile && (it.name == "Gr.fst" || it.name == "words.txt") }.toList()
-        println("WORDCHECK files " + files.map { it.name })
-        for (file in files) {
-            val data = String(file.readBytes(), Charsets.ISO_8859_1)
-            for (word in listOf("bixby", "bixbi", "bix", "bixie", "big", "bee", "bi", "by", "bye", "pixie", "bigsby", "sam")) {
-                val key = if (file.name == "words.txt") "\n$word " else "" + word.length.toChar() + "\u0000\u0000\u0000" + word
-                println("WORDCHECK ${file.name} $word ${data.contains(key)}")
-            }
-        }
-    }
-}
-tasks.named("preBuild") { dependsOn("checkWords") }

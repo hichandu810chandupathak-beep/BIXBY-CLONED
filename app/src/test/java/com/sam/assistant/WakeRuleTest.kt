@@ -8,19 +8,19 @@ import org.junit.Test
 class WakeRuleTest {
     @Test fun onlyARealHeySam() {
         val sure = listOf(1.0, 0.97)
-        assertTrue(WakeRule.accepts("hey sam", sure, 3000))
-        assertTrue(WakeRule.accepts("hey sam [unk]", sure, 3000))
-        assertFalse(WakeRule.accepts("hey some", sure, 3000))
-        assertTrue(WakeRule.accepts("[unk] hey sam", sure, 400))
-        assertFalse(WakeRule.accepts("hey sam", listOf(1.0, 0.4), 3000))
-        assertFalse(WakeRule.accepts("hey sam", sure, 100))
+        assertTrue(WakeRule.accepts("hey bixby", sure, 3000))
+        assertTrue(WakeRule.accepts("hey bixby [unk]", sure, 3000))
+        assertFalse(WakeRule.accepts("hey big", sure, 3000))
+        assertTrue(WakeRule.accepts("[unk] hey bixby", sure, 400))
+        assertFalse(WakeRule.accepts("hey bixby", listOf(1.0, 0.4), 3000))
+        assertFalse(WakeRule.accepts("hey bixby", sure, 100))
     }
 
-    @Test fun samAlone() {
-        assertTrue(WakeRule.acceptsSolo("sam", listOf(0.95), 2000))
-        assertFalse(WakeRule.acceptsSolo("sam", listOf(0.7), 2000))
-        assertFalse(WakeRule.acceptsSolo("[unk] sam", listOf(1.0, 1.0), 2000))
-        assertFalse(WakeRule.acceptsSolo("same", listOf(1.0), 2000))
+    @Test fun nameAlone() {
+        assertTrue(WakeRule.acceptsSolo("bixby", listOf(0.95), 2000))
+        assertFalse(WakeRule.acceptsSolo("bixby", listOf(0.7), 2000))
+        assertFalse(WakeRule.acceptsSolo("[unk] bixby", listOf(1.0, 1.0), 2000))
+        assertFalse(WakeRule.acceptsSolo("big", listOf(1.0), 2000))
     }
 
     @Test fun voiceDistance() {
@@ -33,7 +33,7 @@ class WakeRuleTest {
         assertEquals("pause", Phrases.mediaControl("music stop karo"))
         assertEquals("next", Phrases.mediaControl("next song"))
         assertEquals(null, Phrases.mediaControl("kesariya gaana bajao"))
-        assertTrue(Phrases.asksDeveloper("sam ka developer kaun hai"))
+        assertTrue(Phrases.asksDeveloper("bixby ka developer kaun hai"))
         assertTrue(Phrases.asksDeveloper("tumhe kisne banaya"))
         assertFalse(Phrases.asksDeveloper("taj mahal kisne banaya"))
     }

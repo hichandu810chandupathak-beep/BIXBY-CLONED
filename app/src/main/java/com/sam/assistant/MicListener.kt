@@ -13,7 +13,7 @@ import org.vosk.Recognizer
 import org.vosk.SpeakerModel
 import kotlin.math.abs
 
-/** Wake-word loop. Strict by default: a finished, confident and audible "hey sam" from the owner. */
+/** Wake-word loop. Strict by default: a finished, confident and audible "hey bixby" from the owner. */
 class MicListener(
     private val model: Model,
     private val onWake: (String, FloatArray?) -> Unit,
@@ -23,7 +23,7 @@ class MicListener(
     /** Set to stop Sam while it talks: these react at once, without the strict checks. */
     private val interrupts: List<String> = emptyList(),
     private val speaker: SpeakerModel? = null,
-    /** Also wake on just "Sam". The caller must check the voice. */
+    /** Also wake on just "Bixbi". The caller must check the voice. */
     private val soloName: Boolean = false,
     /** Record through the connected Bluetooth headset. */
     private val headset: Boolean = false
@@ -54,14 +54,14 @@ class MicListener(
             if (echoCancel && AcousticEchoCanceler.isAvailable()) {
                 canceler = AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true }
             }
-            // Similar sounding phrases are listed so they are recognised as themselves, not as "hey sam".
-            val grammar = (listOf("hey sam") + interrupts + WakeRule.DECOYS + "[unk]")
+            // Similar sounding phrases are listed so they are recognised as themselves, not as "hey bixby".
+            val grammar = (listOf("hey bixby") + interrupts + WakeRule.DECOYS + "[unk]")
                 .joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
             val speech = Recognizer(model, RATE.toFloat(), grammar)
             recognizer = speech
             speech.setWords(true)
             speaker?.let { speech.setSpeakerModel(it) }
-            // A separate listener, so that "hey sam" is recognised exactly as before.
+            // A separate listener, so that "hey bixby" is recognised exactly as before.
             if (soloName && speaker != null) {
                 solo = Recognizer(model, RATE.toFloat(), (WakeRule.SOLO_GRAMMAR + "[unk]")
                     .joinToString(prefix = "[", postfix = "]") { "\"$it\"" }).apply {
@@ -95,7 +95,7 @@ class MicListener(
                 var voice: FloatArray? = null
                 if (interrupts.isNotEmpty()) {
                     val heard = json.optString("text") + " " + json.optString("partial")
-                    val hit = (listOf("hey sam") + interrupts).firstOrNull { it in heard }
+                    val hit = (listOf("hey bixby") + interrupts).firstOrNull { it in heard }
                     if (headset) phrase = hit
                     else if (hit != null || finished) {
                         // On the speaker Sam hears itself, so only a sure, two-word call may cut it off.
@@ -116,7 +116,7 @@ class MicListener(
                         WakeRule.last = "Heard \"$text\", sure ${confidences.map { (it * 100).toInt() }}%, loudness $loudest${if (echoCancel) ", music on" else ""}."
                     }
                     if (WakeRule.accepts(text, confidences, loudest)) {
-                        phrase = "hey sam"
+                        phrase = "hey bixby"
                         voice = speakerPrint(json)
                     }
                 }
@@ -129,9 +129,9 @@ class MicListener(
                     val confidences = (0 until (words?.length() ?: 0))
                         .map { words!!.getJSONObject(it).optDouble("conf", 0.0) }
                     if (phrase == null && WakeRule.acceptsSolo(said.optString("text"), confidences, soloLoudest)) {
-                        phrase = "sam"
+                        phrase = "bixby"
                         voice = speakerPrint(said)
-                        WakeRule.last = "Heard \"sam\", loudness $soloLoudest."
+                        WakeRule.last = "Heard \"bixby\", loudness $soloLoudest."
                     }
                     soloLoudest = 0
                 }

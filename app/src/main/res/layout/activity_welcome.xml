@@ -4,13 +4,13 @@
  <LinearLayout android:id="@+id/welcomeContent" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
   android:gravity="center_horizontal" android:padding="24dp" android:focusableInTouchMode="true">
   <ImageView android:id="@+id/welcomeIcon" android:layout_width="132dp" android:layout_height="132dp"
-   android:layout_marginTop="16dp" android:src="@drawable/ic_launcher_full" android:contentDescription="Sam"/>
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="Meet Sam"
+   android:layout_marginTop="16dp" android:src="@drawable/ic_launcher_full" android:contentDescription="Bixbi"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="Meet Bixbi"
    android:textColor="@color/primary_text" android:textSize="34sp" android:textStyle="bold"/>
   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:layout_marginBottom="14dp"
    android:text="Your personal voice assistant" android:textColor="@color/secondary_text" android:textSize="15sp"/>
   <LinearLayout style="@style/Card">
-   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Just say “Hey Sam”" android:textColor="@color/primary_text" android:textSize="16sp" android:textStyle="bold"/>
+   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Just say “Hey Bixby”" android:textColor="@color/primary_text" android:textSize="16sp" android:textStyle="bold"/>
    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Offline wake word, then talk naturally." android:textColor="@color/secondary_text" android:textSize="13sp"/>
   </LinearLayout>
   <LinearLayout style="@style/Card">

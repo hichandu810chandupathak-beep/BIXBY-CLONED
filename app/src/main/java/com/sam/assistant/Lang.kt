@@ -33,10 +33,10 @@ object Lang {
         Triple("Gaana chalu kiya\\.", "गाना चालू कर दिया।", "Music resumed."),
         Triple("Going back\\.", "पीछे जा रहा हूँ।", "Going back."),
         Triple("आपका स्वागत है! 😊", "आपका स्वागत है।", "You're welcome."),
-        Triple("नमस्ते! मैं Sam हूँ। बताइए, मैं आपकी क्या मदद कर सकता हूँ\\?",
-            "नमस्ते! मैं सैम हूँ। बताइए, क्या मदद करूँ?", "Hello! I'm Sam. How can I help?"),
-        Triple("मैं Sam हूँ — आपके डिवाइस पर चलने वाला निजी voice assistant\\.",
-            "मैं सैम हूँ, आपका निजी सहायक।", "I'm Sam, your personal voice assistant."),
+        Triple("नमस्ते! मैं Bixbi हूँ। बताइए, मैं आपकी क्या मदद कर सकता हूँ\\?",
+            "नमस्ते! मैं बिक्सबी हूँ। बताइए, क्या मदद करूँ?", "Hello! I'm Bixbi. How can I help?"),
+        Triple("मैं Bixbi हूँ — आपके डिवाइस पर चलने वाला निजी voice assistant\\.",
+            "मैं बिक्सबी हूँ, आपका निजी सहायक।", "I'm Bixbi, your personal voice assistant."),
         Triple("मैं तैयार हूँ। आप कैसे हैं\\?", "मैं तैयार हूँ। आप कैसे हैं?", "I'm ready. How are you?")
     )
 

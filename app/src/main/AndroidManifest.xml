@@ -15,7 +15,7 @@
   <activity android:name=".WelcomeActivity" android:exported="true" android:windowSoftInputMode="adjustResize"><intent-filter>
    <action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/>
   </intent-filter></activity>
-  <activity android:name=".SettingsActivity" android:exported="false"/>
+  <activity android:name=".SettingsActivity" android:exported="false" android:theme="@style/Theme.Sam.Sheet" android:windowSoftInputMode="adjustResize"/>
   <activity android:name=".EmergencyActivity" android:exported="false"/>
   <activity android:name=".CameraActivity" android:exported="false" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"/>
   <activity android:name=".AssistActivity" android:exported="true" android:excludeFromRecents="true"
@@ -28,11 +28,11 @@
    <category android:name="android.intent.category.DEFAULT"/>
   </intent-filter></activity>
   <activity android:name=".PaymentActivity" android:exported="false" android:excludeFromRecents="true"/>
-  <receiver android:name=".TalkWidget" android:exported="false" android:label="Sam se baat">
+  <receiver android:name=".TalkWidget" android:exported="false" android:label="Bixbi se baat">
    <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_talk_info"/>
   </receiver>
-  <receiver android:name=".PaymentWidget" android:exported="false" android:label="Sam payment mode">
+  <receiver android:name=".PaymentWidget" android:exported="false" android:label="Bixbi payment mode">
    <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_payment_info"/>
   </receiver>

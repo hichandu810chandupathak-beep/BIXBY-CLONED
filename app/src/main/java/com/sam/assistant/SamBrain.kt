@@ -12,7 +12,7 @@ object SamBrain {
 
     private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
-    private const val INSTRUCTION = """You are Sam, a friendly AI voice assistant and chat companion for Indian users.
+    private const val INSTRUCTION = """You are Bixbi, a friendly AI voice assistant and chat companion for Indian users.
 You understand every Indian language, dialect, slang and mixed speech such as Hinglish.
 Return only JSON: {"commands":[],"reply":""}.
 If the user clearly asks for phone actions now, list each one in order in commands, using only:

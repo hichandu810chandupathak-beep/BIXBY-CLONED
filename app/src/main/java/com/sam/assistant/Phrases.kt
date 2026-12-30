@@ -2,19 +2,19 @@ package com.sam.assistant
 
 /** Text-only parsing of commands. Inputs are lower case, without punctuation except commas. */
 object Phrases {
-    private val stopService = Regex("^(?:hey )?(?:sam )?(?:(?:apni|अपनी) )?" +
+    private val stopService = Regex("^(?:hey )?(?:(?:bixby|bixbi|बिक्सबी) )?(?:(?:apni|अपनी) )?" +
         "(?:(?:service|सर्विस) (?:band|off|stop|बंद|ऑफ)(?: (?:karo|kar do|ho jao|करो|कर दो))?" +
         "|(?:stop|turn off|switch off) (?:the |your )?service)$")
 
     /** "Sam, apni service band karo" switches Sam off completely. */
-    private val quiet = Regex("^(?:(?:(?:hey|हे) )?(?:sam|सैम) (?:stop|chup|ruko|bas|स्टॉप|चुप|रुको|बस)" +
-        "(?: (?:karo|kar do|ho jao|raho|करो|कर दो|हो जाओ|रहो))?|(?:stop|स्टॉप) (?:sam|सैम))$")
+    private val quiet = Regex("^(?:(?:(?:hey|हे) )?(?:bixby|bixbi|बिक्सबी) (?:stop|chup|ruko|bas|स्टॉप|चुप|रुको|बस)" +
+        "(?: (?:karo|kar do|ho jao|raho|करो|कर दो|हो जाओ|रहो))?|(?:stop|स्टॉप) (?:bixby|bixbi|बिक्सबी))$")
 
     /** "Sam stop": end the conversation. A bare "stop" is left alone, as it may mean the music. */
     fun wantsQuiet(text: String) = quiet.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
         .trim().replace(Regex("\\s+"), " "))
 
-    private val emergency = Regex("^(?:(?:hey )?(?:sam )?)?(?:(?:show|open) )?(?:emergency|इमरजेंसी|एमरजेंसी)" +
+    private val emergency = Regex("^(?:(?:hey )?(?:(?:bixby|bixbi|बिक्सबी) )?)?(?:(?:show|open) )?(?:emergency|इमरजेंसी|एमरजेंसी)" +
         "(?: (?:contacts?|numbers?|कॉन्टैक्ट्स|कॉन्टैक्ट|नंबर))?(?: (?:dikhao|dikha do|kholo|batao|दिखाओ|दिखा दो|खोलो|बताओ))?$")
 
     fun wantsEmergency(text: String) = emergency.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
@@ -153,7 +153,7 @@ object Phrases {
     }
 
     fun asksDeveloper(text: String): Boolean {
-        val aboutSam = Regex("(?:^| )(sam|tum|tumhe|tumhein|you|your|aap|aapko|सैम|तुम|तुम्हें|आपको)(?: |$)").containsMatchIn(text)
+        val aboutSam = Regex("(?:^| )(bixby|bixbi|बिक्सबी|tum|tumhe|tumhein|you|your|aap|aapko|तुम|तुम्हें|आपको)(?: |$)").containsMatchIn(text)
         val maker = Regex("developer|developed|creator|created|made you|kisne banaya|किसने बनाया|डेवलपर").containsMatchIn(text)
         return aboutSam && maker
     }

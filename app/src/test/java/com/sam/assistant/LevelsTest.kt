@@ -15,8 +15,8 @@ class LevelsTest {
     }
 
     @Test fun interrupting() {
-        assertEquals("sam stop", WakeRule.interrupting(listOf("[unk]" to 1.0, "sam" to 0.9, "stop" to 0.95)))
+        assertEquals("bixby stop", WakeRule.interrupting(listOf("[unk]" to 1.0, "bixby" to 0.9, "stop" to 0.95)))
         assertNull(WakeRule.interrupting(listOf("stop" to 1.0)))
-        assertNull(WakeRule.interrupting(listOf("hey" to 0.5, "sam" to 0.9)))
+        assertNull(WakeRule.interrupting(listOf("hey" to 0.5, "bixby" to 0.9)))
     }
 }

@@ -51,7 +51,7 @@ class CommandRouter(private val context: Context) {
             keepListening = true
             fromAi = false
             expectReply = false
-            val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?sam\\b[,!.]?\\s*"), "")
+            val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?(?:bixby\\b|bixbi\\b|बिक्सबी)[,!.]?\\s*"), "")
             val reply: (String) -> Unit = { message ->
                 val spoken = if (fromAi) message else Lang.localize(message, Lang.isHindi(text))
                 mainHandler.post { respond(spoken) }
@@ -125,7 +125,7 @@ class CommandRouter(private val context: Context) {
         if (next.contact.isEmpty()) {
             if (next.name.isBlank()) return question(next, "name", say(next, "किसे मैसेज भेजूँ?", "Who should I message?"), respond)
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-                return respond("Sam app kholkar Contacts permission do.")
+                return respond("Bixbi app kholkar Contacts permission do.")
             val (clear, matches) = findContacts(next.name)
             if (matches.isEmpty()) return question(next, "name",
                 say(next, "${next.name} नाम का contact नहीं मिला। नाम दोबारा बोलिए।", "I found no contact called ${next.name}. Say the name again."), respond)
@@ -240,7 +240,7 @@ class CommandRouter(private val context: Context) {
     private fun switchOff(respond: (String) -> Unit) {
         keepListening = false
         context.getSharedPreferences("sam_setup", Context.MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", false).apply()
-        respond("Sam band ho raha hai.")
+        respond("Bixbi band ho raha hai.")
         val app = context.applicationContext
         mainHandler.postDelayed({
             runCatching { app.startService(Intent(app, WakeWordForegroundService::class.java)
@@ -289,7 +289,7 @@ class CommandRouter(private val context: Context) {
         }
         if (Phrases.asksDeveloper(command)) {
             fromAi = true
-            respond(if (Lang.isHindi(raw)) "मुझे चंदन पाठक ने डेवलप किया है।" else "Sam was developed by Chandan Pathak.")
+            respond(if (Lang.isHindi(raw)) "मुझे चंदन पाठक ने डेवलप किया है।" else "Bixbi was developed by Chandan Pathak.")
             return
         }
         Phrases.mediaControl(command)?.let { keepListening = false; MediaActions.control(context, it, respond); return }
@@ -301,7 +301,7 @@ class CommandRouter(private val context: Context) {
         Phrases.creation(command)?.let {
             keepListening = false
             fromAi = true
-            respond(if (it == "video") "Video banana abhi Sam me nahi hai." else Pictures.create(context, raw))
+            respond(if (it == "video") "Video banana abhi Bixbi me nahi hai." else Pictures.create(context, raw))
             return
         }
         val hindi = Lang.isHindi(raw)
@@ -358,7 +358,7 @@ class CommandRouter(private val context: Context) {
         val typed = Regex("[+]?[0-9][0-9() -]{1,}[0-9]").find(raw)?.value?.replace(Regex("[^0-9+]"), "")
         if (typed != null) { dial(typed, typed, respond); return }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            respond("Sam app kholkar Contacts permission do."); return
+            respond("Bixbi app kholkar Contacts permission do."); return
         }
         val name = command.split(' ').filterNot { it in callWords }.joinToString(" ")
         val (exact, matches) = findContacts(name)
@@ -452,7 +452,7 @@ class CommandRouter(private val context: Context) {
     }
 
     private fun goBack(respond: (String) -> Unit) {
-        respond("Back dabana abhi Sam nahi kar sakta.")
+        respond("Back dabana abhi Bixbi nahi kar sakta.")
     }
 
     private fun hasInternet(): Boolean {

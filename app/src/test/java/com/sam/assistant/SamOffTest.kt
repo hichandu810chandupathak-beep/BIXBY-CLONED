@@ -6,7 +6,7 @@ import org.junit.Test
 
 class SamOffTest {
     @Test fun serviceOffPhrases() {
-        listOf("service band karo", "Sam apni service band kar do", "service off", "stop your service",
+        listOf("service band karo", "Bixby apni service band kar do", "service off", "stop your service",
             "सर्विस बंद करो", "अपनी सर्विस बंद कर दो").forEach { assertTrue(it, Phrases.wantsSamOff(it)) }
     }
 

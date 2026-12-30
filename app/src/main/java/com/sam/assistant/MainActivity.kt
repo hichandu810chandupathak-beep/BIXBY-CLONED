@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val prefs = getSharedPreferences("sam_setup", MODE_PRIVATE)
             if (prefs.getBoolean("greeting_pending", false)) {
                 prefs.edit().putBoolean("greeting_pending", false).apply()
-                speak("Hello, I am Sam, how can I help you.")
+                speak("Hello, I am Bixbi, how can I help you.")
             }
         }
     }
@@ -159,9 +159,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 .setAction(WakeWordForegroundService.ACTION_START))
             listeningRequested = true
             getSharedPreferences("sam_setup", MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", true).apply()
-            chatAdapter.addMessage("Voice listening started. Say “Hey Sam”, wait for the tone, then speak.")
+            chatAdapter.addMessage("Voice listening started. Say “Hey Bixby”, wait for the tone, then speak.")
             if (SamInteractionService.instance == null) chatAdapter.addMessage(
-                "Doosri apps ke upar orb ke liye Sam ko Digital assistant chuniye: Settings → Default assistant.")
+                "Doosri apps ke upar orb ke liye Bixbi ko Digital assistant chuniye: Settings → Default assistant.")
             scrollChatToBottom()
         } catch (error: Exception) {
             listeningRequested = false

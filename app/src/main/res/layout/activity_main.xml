@@ -25,7 +25,7 @@
         android:paddingStart="20dp"
         android:paddingTop="20dp"
         android:paddingBottom="16dp"
-        android:text="Sam"
+        android:text="Bixbi"
         android:textColor="@color/primary_text"
         android:textSize="24sp"
         android:textStyle="bold" />
@@ -80,7 +80,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:background="@android:color/transparent"
-            android:hint="Message Sam..."
+            android:hint="Message Bixbi..."
             android:imeOptions="actionSend"
             android:inputType="textCapSentences|textMultiLine"
             android:maxLines="4"

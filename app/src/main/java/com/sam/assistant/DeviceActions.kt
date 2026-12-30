@@ -126,7 +126,7 @@ class DeviceActions(private val context: Context) {
     private fun changeBrightness(command: String, respond: (String) -> Unit) {
         if (!Settings.System.canWrite(context)) {
             start(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + context.packageName)),
-                "Ek baar Sam ko \"Modify system settings\" ki permission dijiye, phir dobara boliye.", respond)
+                "Ek baar Bixbi ko \"Modify system settings\" ki permission dijiye, phir dobara boliye.", respond)
             return
         }
         runCatching {

@@ -4,7 +4,7 @@ import android.content.Context
 import org.vosk.SpeakerModel
 import org.vosk.android.StorageService
 
-/** A simple on-device check that "hey sam" was said by the owner. A convenience, not a lock. */
+/** A simple on-device check that "hey bixby" was said by the owner. A convenience, not a lock. */
 object VoiceId {
     /** True while Settings is recording samples, so the wake service stays off the microphone. */
     @Volatile var enrolling = false

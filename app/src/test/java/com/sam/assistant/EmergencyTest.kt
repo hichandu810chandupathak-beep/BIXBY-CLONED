@@ -6,7 +6,7 @@ import org.junit.Test
 
 class EmergencyTest {
     @Test fun phrases() {
-        listOf("emergency", "Sam emergency contacts", "emergency numbers dikhao", "इमरजेंसी नंबर दिखाओ")
+        listOf("emergency", "Bixby emergency contacts", "emergency numbers dikhao", "इमरजेंसी नंबर दिखाओ")
             .forEach { assertTrue(it, Phrases.wantsEmergency(it)) }
         listOf("emergency fund kya hota hai", "call emergency ward").forEach { assertFalse(it, Phrases.wantsEmergency(it)) }
     }

@@ -19,7 +19,7 @@ object Pictures {
             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, picture.mime)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
         }
-        return "Photo ban gayi. Gallery ke Sam folder me save hai."
+        return "Photo ban gayi. Gallery ke Bixbi folder me save hai."
     }
 
     @androidx.annotation.RequiresApi(29)
