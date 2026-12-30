@@ -14,6 +14,12 @@ object Phrases {
     fun wantsQuiet(text: String) = quiet.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
         .trim().replace(Regex("\\s+"), " "))
 
+    private val emergency = Regex("^(?:(?:hey )?(?:sam )?)?(?:(?:show|open) )?(?:emergency|इमरजेंसी|एमरजेंसी)" +
+        "(?: (?:contacts?|numbers?|कॉन्टैक्ट्स|कॉन्टैक्ट|नंबर))?(?: (?:dikhao|dikha do|kholo|batao|दिखाओ|दिखा दो|खोलो|बताओ))?$")
+
+    fun wantsEmergency(text: String) = emergency.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
+        .trim().replace(Regex("\\s+"), " "))
+
     fun wantsSamOff(text: String) = stopService.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
         .replace(Regex("\\s+"), " ").trim())
 

@@ -30,6 +30,7 @@ class MicListener(
 ) {
     @Volatile private var running = true
     private val main = Handler(Looper.getMainLooper())
+    val started = System.nanoTime() / 1_000_000
     private val thread = Thread { loop() }.apply { start() }
 
     fun stop() {
@@ -50,8 +51,7 @@ class MicListener(
             val mic = AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, RATE))
             recorder = mic
             check(mic.state == AudioRecord.STATE_INITIALIZED)
-            // Always on, so the recorder is not restarted each time some sound starts or stops.
-            if (AcousticEchoCanceler.isAvailable()) {
+            if (echoCancel && AcousticEchoCanceler.isAvailable()) {
                 canceler = AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true }
             }
             // Similar sounding phrases are listed so they are recognised as themselves, not as "hey sam".
@@ -80,6 +80,9 @@ class MicListener(
                 if (count == 0) continue
                 var peak = 1
                 for (i in 0 until count) peak = maxOf(peak, abs(buffer[i].toInt()))
+                WakeRule.level = peak
+                WakeRule.readAt = System.nanoTime() / 1_000_000
+                if (peak > 30) WakeRule.soundAt = WakeRule.readAt
                 loudest = maxOf(loudest, peak)
                 // Boost quiet speech only; room noise stays as it is.
                 val wanted = if (peak > WakeRule.MIN_PEAK) (14000f / peak).coerceIn(1f, 8f) else 1f

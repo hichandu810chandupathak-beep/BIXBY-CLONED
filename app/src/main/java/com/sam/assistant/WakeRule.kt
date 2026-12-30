@@ -4,7 +4,7 @@ import kotlin.math.sqrt
 
 /** The rules for waking up, kept in plain Kotlin so they can be tested. */
 object WakeRule {
-    const val MIN_PEAK = 300
+    const val MIN_PEAK = 150
     private const val MIN_CONFIDENCE = 0.6
     /** Look-alikes measured to stop false wakes without blocking a real "hey sam". */
     val DECOYS = listOf("hey some", "hey ram", "hey siri", "hello", "hey sally", "hey sham", "hey man", "say something")
@@ -35,6 +35,25 @@ object WakeRule {
         .filter { (a, b) -> a.second >= INTERRUPT_CONFIDENCE && b.second >= INTERRUPT_CONFIDENCE }
         .map { (a, b) -> a.first + " " + b.first }
         .firstOrNull { it == "hey sam" || it == "sam stop" || it == "stop sam" }
+
+    /** Health of the wake listener, for the diagnostics and for restarting a dead mic. */
+    @Volatile var level = 0
+    @Volatile var readAt = 0L
+    @Volatile var soundAt = 0L
+    @Volatile var restarts = 0
+
+    fun micState(): String {
+        val ago = (System.nanoTime() / 1_000_000 - soundAt) / 1000
+        return "Mic level $level, last sound ${if (soundAt == 0L) "never" else "$ago s ago"}, restarts $restarts."
+    }
+
+    /**
+     * Whether the listener should be started afresh: no audio arriving, only silence (Android can
+     * mute a mic without an error), or running for minutes while the room is quiet.
+     */
+    fun stale(now: Long, started: Long, read: Long, sound: Long, level: Int): Boolean =
+        now - maxOf(read, started) > 5_000L || now - maxOf(sound, started) > 15_000L ||
+            (now - started > 180_000L && level < 500)
 
     /** 0 means the same voice; larger means more different. */
     fun distance(a: FloatArray, b: FloatArray): Float {

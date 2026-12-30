@@ -263,6 +263,11 @@ class CommandRouter(private val context: Context) {
             call(raw, command, respond)
             return
         }
+        if (Phrases.wantsEmergency(command)) {
+            keepListening = false
+            launchIntent(Intent(context, EmergencyActivity::class.java), "Emergency numbers khol diye. 112 sabhi emergency ke liye hai.", respond)
+            return
+        }
         when {
             command in setOf("home", "go home", "open home screen", "show home screen") -> {
                 launchIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Opening Home screen.", respond); return

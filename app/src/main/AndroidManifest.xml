@@ -16,6 +16,7 @@
    <action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/>
   </intent-filter></activity>
   <activity android:name=".SettingsActivity" android:exported="false"/>
+  <activity android:name=".EmergencyActivity" android:exported="false"/>
   <activity android:name=".CameraActivity" android:exported="false" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"/>
   <activity android:name=".AssistActivity" android:exported="true" android:excludeFromRecents="true"
    android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar"><intent-filter>

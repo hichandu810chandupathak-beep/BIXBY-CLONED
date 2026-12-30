@@ -53,6 +53,8 @@ class WakeWordForegroundService : Service() {
     }
 
     private var wakeRequested = false
+    /** Seconds for which the phone's sound has differed from what the listener was started for. */
+    private var soundChanged = 0
     /** True during a conversation started by holding the earbud button. */
     private var headsetAsked = false
     private var screenLock: PowerManager.WakeLock? = null
@@ -186,7 +188,7 @@ class WakeWordForegroundService : Service() {
     /** Ringing, a phone call or an internet call. */
     private fun inCall() = audioManager().mode != AudioManager.MODE_NORMAL
 
-    /** Once a second: stay out of calls and keep the wake listener running. */
+    /** Once a second: stay out of calls, and start the wake listener afresh if its mic has gone quiet. */
     private val watch: Runnable = object : Runnable {
         override fun run() {
             if (!listening) return
@@ -196,6 +198,16 @@ class WakeWordForegroundService : Service() {
                 if (awaitingCommand) { tts?.stop(); resume.run() }
                 stopWakeWord()
             } else if (!awaitingCommand) {
+                micListener?.let { current ->
+                    // A short key or lock sound is ignored; music that goes on is not.
+                    soundChanged = if (current.echoCancel != audioManager().isMusicActive) soundChanged + 1 else 0
+                    if (soundChanged >= 3 || WakeRule.stale(System.nanoTime() / 1_000_000, current.started,
+                            WakeRule.readAt, WakeRule.soundAt, WakeRule.level)) {
+                        soundChanged = 0
+                        WakeRule.restarts++
+                        stopWakeWord()
+                    }
+                }
                 listenForWakeWord()
             }
             handler.postDelayed(this, 1000L)

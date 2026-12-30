@@ -91,9 +91,12 @@ class SettingsActivity : Activity() {
             })
         })
 
+        section("Emergency")
+        button("Emergency numbers") { open(Intent(this, EmergencyActivity::class.java)) }
+
         section("Wake word check")
         val heard = text(WakeRule.last, 13f, R.color.secondary_text)
-        button("Show what Sam last heard") { heard.text = WakeRule.last }
+        button("Show what Sam last heard") { heard.text = WakeRule.last + "\n" + WakeRule.micState() }
 
         section("Behaviour")
         toggle("Spoken replies", "spoken")
