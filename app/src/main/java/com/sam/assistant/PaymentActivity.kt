@@ -54,6 +54,6 @@ class PaymentActivity : Activity() {
     private fun refresh() {
         val listening = getSharedPreferences("sam_setup", MODE_PRIVATE).getBoolean("voice_listening_enabled", false)
         status.text = "Listening: ${if (listening) "ON" else "OFF"}\n" +
-            "Digital assistant: ${if (SamInteractionService.instance != null) "Bixbi" else "Bixbi nahi"}"
+            "Digital assistant: ${if (SamInteractionService.instance != null) "Bixby" else "Bixby nahi"}"
     }
 }
