@@ -22,12 +22,17 @@ class DeviceActions(private val context: Context) {
         val words = command.split(' ').toSet()
         fun has(vararg options: String) = options.any { it in words }
 
+        if (Phrases.isQuestion(command)) return false
+        // Volume and brightness change only when a change was asked for.
+        val change = Levels.percent(command) != null || Levels.direction(command) != 0 || words.size <= 2 ||
+            has("mute", "unmute", "band", "बंद", "full", "max", "maximum", "minimum", "min", "half", "poori", "puri", "फुल", "पूरी", "aadhi", "आधी")
+
         when {
-            has("brightness", "ब्राइटनेस", "roshni", "रोशनी") -> changeBrightness(command, respond)
+            change && has("brightness", "ब्राइटनेस", "roshni", "रोशनी") -> changeBrightness(command, respond)
             has("torch", "flashlight", "टॉर्च") -> setTorch(!has("off", "band", "बंद"), respond)
             has("timer", "टाइमर") -> setTimer(command, words, respond)
             has("alarm", "अलार्म") -> setAlarm(raw, words, respond)
-            has("volume", "awaaz", "आवाज़", "आवाज", "वॉल्यूम") -> changeVolume(command, words, respond)
+            change && has("volume", "awaaz", "आवाज़", "आवाज", "वॉल्यूम") -> changeVolume(command, words, respond)
             has("battery", "बैटरी") -> battery(respond)
             command in setOf("time", "what time is it", "what is the time", "time kya hai",
                 "time kya hua hai", "kitne baje hain", "kitne baje hai", "समय क्या है") ->
@@ -100,8 +105,8 @@ class DeviceActions(private val context: Context) {
         val direction = when {
             has("unmute") -> AudioManager.ADJUST_UNMUTE
             has("mute", "band", "बंद") -> AudioManager.ADJUST_MUTE
-            has("up", "increase", "badhao", "badha", "बढ़ाओ") -> AudioManager.ADJUST_RAISE
-            has("down", "decrease", "kam", "ghatao", "कम") -> AudioManager.ADJUST_LOWER
+            Levels.direction(command) > 0 -> AudioManager.ADJUST_RAISE
+            Levels.direction(command) < 0 -> AudioManager.ADJUST_LOWER
             else -> AudioManager.ADJUST_SAME
         }
         runCatching {

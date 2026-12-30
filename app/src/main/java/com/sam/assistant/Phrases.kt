@@ -20,6 +20,16 @@ object Phrases {
     fun wantsEmergency(text: String) = emergency.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
         .trim().replace(Regex("\\s+"), " "))
 
+    private val asking = setOf("kyu", "kyun", "kyon", "kyo", "why", "kaise", "kaisi", "kaisa",
+        "क्यों", "क्यूं", "क्यूँ", "कैसे", "कैसी", "कैसा")
+
+    /** A why or how question, or "what is ...": to be answered, not taken as a command. */
+    fun isQuestion(command: String): Boolean {
+        val words = command.lowercase().split(' ')
+        return words.any { it in asking } || "kya hota" in command || "क्या होता" in command ||
+            Regex("(^| )how (?!much|many)").containsMatchIn(command.lowercase())
+    }
+
     fun wantsSamOff(text: String) = stopService.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
         .replace(Regex("\\s+"), " ").trim())
 

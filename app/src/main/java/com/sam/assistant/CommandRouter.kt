@@ -41,6 +41,8 @@ class CommandRouter(private val context: Context) {
         var at = System.currentTimeMillis()
     }
     @Volatile private var draft: Draft? = null
+    /** True when this exchange is conversation worth remembering. */
+    @Volatile private var memorable = false
 
     /** AI replies are already in the right language. */
     @Volatile private var fromAi = false
@@ -48,12 +50,15 @@ class CommandRouter(private val context: Context) {
 
     fun execute(raw: String, respond: (String) -> Unit) {
         worker.execute {
-            keepListening = true
+            // Commands end here; conversation switches this back on.
+            keepListening = false
+            memorable = false
             fromAi = false
             expectReply = false
             val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?(?:bixby\\b|bixbi\\b|बिक्सबी)[,!.]?\\s*"), "")
             val reply: (String) -> Unit = { message ->
                 val spoken = if (fromAi) message else Lang.localize(message, Lang.isHindi(text))
+                if (memorable && spoken.isNotBlank()) ChatMemory.add(context, text, spoken)
                 mainHandler.post { respond(spoken) }
             }
             runCatching { if (!answerDraft(text, reply) && !answerPending(text, reply)) run(text, reply) }.onFailure {
@@ -94,7 +99,7 @@ class CommandRouter(private val context: Context) {
             return
         }
         val camera = Messaging.camera(whole)
-        if (camera != null && listOf("torch", "flash", "alarm", "timer").none { it in whole.split(' ') }) {
+        if (camera != null && !Phrases.isQuestion(whole) && listOf("torch", "flash", "alarm", "timer").none { it in whole.split(' ') }) {
             openCamera(camera, respond)
             return
         }
@@ -216,6 +221,8 @@ class CommandRouter(private val context: Context) {
                 (if (hindi) "ताज़ा खबरें: " else "Latest headlines: ") + headlines.take(3).joinToString(". ")
         }
         fromAi = true
+        keepListening = true
+        memorable = found != null
         respond(found ?: if (hindi) "इसका ताज़ा जवाब अभी नहीं मिला। देखना हो तो 'search करके दिखाओ' बोलिए।"
             else "I couldn't get a fresh answer. Say 'search and show' to see it.")
     }
@@ -273,14 +280,14 @@ class CommandRouter(private val context: Context) {
                 launchIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Opening Home screen.", respond); return
             }
             command in setOf("back", "go back", "press back") -> { goBack(respond); return }
-            command.contains("wifi") || command.contains("wi fi") -> {
+            !Phrases.isQuestion(command) && (command.contains("wifi") || command.contains("wi fi")) -> {
                 val action = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
                 launchIntent(Intent(action), "Opening Wi-Fi controls. Confirm the change in Android settings.", respond); return
             }
-            command.contains("bluetooth") -> {
+            !Phrases.isQuestion(command) && command.contains("bluetooth") -> {
                 launchIntent(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Opening Bluetooth settings. Confirm the change in Android settings.", respond); return
             }
-            command.contains("airplane") || command.contains("flight mode") -> {
+            !Phrases.isQuestion(command) && (command.contains("airplane") || command.contains("flight mode")) -> {
                 launchIntent(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS), "Opening Airplane Mode settings. Android controls this toggle.", respond); return
             }
             command in setOf("settings", "open settings", "phone settings", "system settings") -> {
@@ -289,11 +296,13 @@ class CommandRouter(private val context: Context) {
         }
         if (Phrases.asksDeveloper(command)) {
             fromAi = true
+            keepListening = true
             respond(if (Lang.isHindi(raw)) "मुझे चंदन पाठक ने डेवलप किया है।" else "Bixbi was developed by Chandan Pathak.")
             return
         }
-        Phrases.mediaControl(command)?.let { keepListening = false; MediaActions.control(context, it, respond); return }
-        val music = Phrases.music(command)
+        val question = Phrases.isQuestion(command)
+        Phrases.mediaControl(command)?.takeUnless { question }?.let { keepListening = false; MediaActions.control(context, it, respond); return }
+        val music = Phrases.music(command).takeUnless { question }
         // A long description of a song is a hint: let the AI work out which song is meant.
         val hint = music != null && useBrain && !music.playlist && music.app.isEmpty() && music.query.split(' ').size >= 4 &&
             SamSettings.apiKey(context).isNotBlank() && hasInternet()
@@ -306,6 +315,7 @@ class CommandRouter(private val context: Context) {
         }
         val hindi = Lang.isHindi(raw)
         Phrases.weatherCity(command)?.let { spoken ->
+            keepListening = true
             val city = spoken.ifBlank { SamSettings.city(context) }
             fromAi = true
             respond(when {
@@ -322,9 +332,19 @@ class CommandRouter(private val context: Context) {
         // The AI's "take photo" and "take selfie" commands end up here.
         Messaging.camera(command)?.let { openCamera(it, respond); return }
         if (DeviceActions(context).handle(raw, command, respond)) return
+        // Something talked about before is answered from the phone's own record.
+        if (useBrain && extractAppName(raw) == null) {
+            val online = hasInternet() && SamSettings.apiKey(context).isNotBlank()
+            ChatMemory.recall(context, raw, online)?.let {
+                fromAi = true
+                keepListening = true
+                respond((if (Lang.isHindi(raw)) "पहले की बातचीत से: " else "From our earlier chat: ") + it)
+                return
+            }
+        }
         val brain = useBrain && SamSettings.apiKey(context).isNotBlank() && hasInternet()
         // Canned replies are only a fallback, so that real conversation reaches the AI.
-        if (!brain) AssistantCore.reply(raw)?.let { respond(it); return }
+        if (!brain) AssistantCore.reply(raw)?.let { keepListening = true; respond(it); return }
         val appName = extractAppName(raw)
         val several = brain && Phrases.hasJoiner(command)
         if (!several && appName != null && launchApp(appName, respond)) return
@@ -342,6 +362,8 @@ class CommandRouter(private val context: Context) {
                     ?: executeCommand(actions[0], false, respond)
                 else -> {
                     fromAi = true
+                    keepListening = true
+                    memorable = !answer.silent && !answer.failed && answer.reply.isNotBlank()
                     respond(if (answer.silent) "" else answer.reply.ifBlank { "Ek baar phir boliye." })
                 }
             }

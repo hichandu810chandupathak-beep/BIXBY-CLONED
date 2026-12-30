@@ -8,7 +8,7 @@ import java.net.URL
 
 /** Online intelligence and conversation through the Gemini API, using the user's own key. */
 object SamBrain {
-    data class Answer(val commands: List<String>, val reply: String, val silent: Boolean = false)
+    data class Answer(val commands: List<String>, val reply: String, val silent: Boolean = false, val failed: Boolean = false)
 
     private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
@@ -67,7 +67,7 @@ Never claim that you did something you have no command for. Use the weather and 
                 failure = "AI se connect nahi ho paya. Internet check karo."
             }
         }
-        return Answer(emptyList(), failure)
+        return Answer(emptyList(), failure, failed = true)
     }
 
     /** Answers a question about an attached file. It never runs phone commands. */

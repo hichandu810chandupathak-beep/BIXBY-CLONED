@@ -131,6 +131,10 @@ class SettingsActivity : Activity() {
         card.addView(key)
         text("With a key, questions Bixbi cannot handle are sent to Google.", 12f, R.color.secondary_text)
 
+        section("🧠  Chat memory")
+        val saved = text("Phone me save baatein: ${ChatMemory.count(this)}", 14f, R.color.secondary_text)
+        button("Memory mitao") { ChatMemory.clear(this); saved.text = "Phone me save baatein: 0" }
+
         section("📱  Phone setup")
         button("Default assistant (orb ke liye zaroori)") { open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
         button("Battery optimisation") { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }

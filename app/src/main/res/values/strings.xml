@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bixbi</string>
+    <!-- BIXBY in script letters, for the home screen. -->
+    <string name="launcher_name">𝓑𝓘𝓧𝓑𝓨</string>
 </resources>
