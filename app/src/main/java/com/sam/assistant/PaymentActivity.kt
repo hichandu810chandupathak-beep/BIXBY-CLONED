@@ -29,7 +29,7 @@ class PaymentActivity : Activity() {
             isAllCaps = false
             setOnClickListener { runCatching(action) }
         })
-        button("Bixbi ki listening Stop karo") {
+        button("Bixby ki listening Stop karo") {
             getSharedPreferences("sam_setup", MODE_PRIVATE).edit().putBoolean("voice_listening_enabled", false).apply()
             startService(Intent(this, WakeWordForegroundService::class.java)
                 .setAction(WakeWordForegroundService.ACTION_STOP))
@@ -39,7 +39,7 @@ class PaymentActivity : Activity() {
         button("App info kholo") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
-        button("Payment ke baad: Bixbi dobara chalu karo") {
+        button("Payment ke baad: Bixby dobara chalu karo") {
             startActivity(Intent(this, AssistActivity::class.java))
             finish()
         }

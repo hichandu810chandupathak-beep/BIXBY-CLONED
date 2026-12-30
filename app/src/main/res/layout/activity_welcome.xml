@@ -4,8 +4,8 @@
  <LinearLayout android:id="@+id/welcomeContent" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
   android:gravity="center_horizontal" android:padding="24dp" android:focusableInTouchMode="true">
   <ImageView android:id="@+id/welcomeIcon" android:layout_width="132dp" android:layout_height="132dp"
-   android:layout_marginTop="16dp" android:src="@drawable/ic_launcher_full" android:contentDescription="Bixbi"/>
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="Meet Bixbi"
+   android:layout_marginTop="16dp" android:src="@drawable/ic_launcher_full" android:contentDescription="Bixby"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="Meet Bixby"
    android:textColor="@color/primary_text" android:textSize="34sp" android:textStyle="bold"/>
   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:layout_marginBottom="14dp"
    android:text="Your personal voice assistant" android:textColor="@color/secondary_text" android:textSize="15sp"/>

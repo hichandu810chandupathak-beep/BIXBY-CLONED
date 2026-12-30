@@ -31,11 +31,11 @@
   <receiver android:name=".AutoReceiver" android:exported="false">
    <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
   </receiver>
-  <receiver android:name=".TalkWidget" android:exported="false" android:label="Bixbi se baat">
+  <receiver android:name=".TalkWidget" android:exported="false" android:label="Bixby se baat">
    <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_talk_info"/>
   </receiver>
-  <receiver android:name=".PaymentWidget" android:exported="false" android:label="Bixbi payment mode">
+  <receiver android:name=".PaymentWidget" android:exported="false" android:label="Bixby payment mode">
    <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_payment_info"/>
   </receiver>

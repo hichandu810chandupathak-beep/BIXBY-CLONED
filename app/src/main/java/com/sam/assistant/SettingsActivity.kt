@@ -58,7 +58,7 @@ class SettingsActivity : Activity() {
             runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_IMAGE) }
         }
-        button("Use Bixbi's background") { java.io.File(filesDir, "home_bg").delete() }
+        button("Use Bixby's background") { java.io.File(filesDir, "home_bg").delete() }
 
         section("⛅  Weather")
         city = EditText(this).apply {
@@ -82,7 +82,7 @@ class SettingsActivity : Activity() {
         tts = Voice.create(this) { status -> if (status == TextToSpeech.SUCCESS) runOnUiThread { showVoices(voiceBox) } }
         slider("Speed", "speed", SamSettings.speed(this))
         slider("Pitch", "pitch", SamSettings.pitch(this))
-        button("Test voice") { say("नमस्ते, मैं बिक्सबी हूँ।", true); say("Hello, I am Bixbi.", false) }
+        button("Test voice") { say("नमस्ते, मैं बिक्सबी हूँ।", true); say("Hello, I am Bixby.", false) }
 
         section("🔒  Only my voice")
         val status = text(if (VoiceId.enrolled(this)) "On: your voice is saved." else "Off: anyone can say Hey Bixby.",
@@ -107,7 +107,7 @@ class SettingsActivity : Activity() {
 
         section("🎙️  Wake word check")
         val heard = text(WakeRule.last, 13f, R.color.secondary_text)
-        button("Show what Bixbi last heard") { heard.text = WakeRule.last + "\n" + WakeRule.micState() }
+        button("Show what Bixby last heard") { heard.text = WakeRule.last + "\n" + WakeRule.micState() }
 
         section("⚙️  Behaviour")
         toggle("Spoken replies", "spoken")
@@ -130,7 +130,7 @@ class SettingsActivity : Activity() {
             setHintTextColor(getColor(R.color.secondary_text))
         }
         card.addView(key)
-        text("With a key, questions Bixbi cannot handle are sent to Google.", 12f, R.color.secondary_text)
+        text("With a key, questions Bixby cannot handle are sent to Google.", 12f, R.color.secondary_text)
 
         section("🧠  Chat memory")
         val saved = text("Phone me save baatein: ${ChatMemory.count(this)}", 14f, R.color.secondary_text)
@@ -159,7 +159,7 @@ class SettingsActivity : Activity() {
 
         section("ℹ️  About")
         button("Welcome page") { open(Intent(this, WelcomeActivity::class.java).putExtra(WelcomeActivity.EXTRA_PREVIEW, true)) }
-        text("Bixbi\nDesigned and developed by Chandan Pathak", 14f, R.color.secondary_text)
+        text("Bixby\nDesigned and developed by Chandan Pathak", 14f, R.color.secondary_text)
     }
 
     private var wakeModel: org.vosk.Model? = null
@@ -181,7 +181,7 @@ class SettingsActivity : Activity() {
                 sampler?.stop(); sampler = null
                 if (voice != null) samples.add(voice)
                 if (samples.size < 5) next()
-                else { VoiceId.save(this, samples); status.text = "Saved. Bixbi now listens for your voice."; stopSampling() }
+                else { VoiceId.save(this, samples); status.text = "Saved. Bixby now listens for your voice."; stopSampling() }
             }, { status.text = "Microphone is busy."; stopSampling() }, speaker = speaker)
         }
         // Give the wake service a moment to release the microphone.

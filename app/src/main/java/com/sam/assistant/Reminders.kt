@@ -22,12 +22,11 @@ object Reminders {
     fun parse(raw: String): Request? {
         val text = raw.lowercase().replace(Regex("[,!?।]"), " ").replace(Regex("\\s+"), " ").trim()
         val everyDay = daily.containsMatchIn(text)
-        val news = everyDay && (" news" in " $text" || "khabar" in text || "खबर" in text) && clock.containsMatchIn(text)
-        if (!news && !topic.containsMatchIn(text)) return null
+        if (!topic.containsMatchIn(text)) return null
         if (Regex("hatao|delete|cancel|mitao|band|हटाओ|मिटाओ|बंद").containsMatchIn(text)) return Request.Clear
         if (Regex("batao|dikhao|list|kaun se|बताओ|दिखाओ").containsMatchIn(text) && !clock.containsMatchIn(text)) return Request.ListAll
 
-        fun about(time: MatchResult) = if (news) "news" else text.removeRange(time.range)
+        fun about(time: MatchResult) = text.removeRange(time.range)
             .replace(filler, " ").replace(Regex("\\s+"), " ").trim()
 
         val at = clock.find(text)

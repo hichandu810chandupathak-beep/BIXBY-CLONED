@@ -14,9 +14,9 @@ object AssistantCore {
             text.contains("weather") || text.contains("मौसम") ->
                 "मेरे पास live weather data उपलब्ध नहीं है, इसलिए मैं तापमान का अनुमान नहीं लगाऊँगा। मौसम ऐप में ताज़ा forecast देखो।"
             text in listOf("hello", "hi", "hey", "नमस्ते", "हेलो") ->
-                "नमस्ते! मैं Bixbi हूँ। बताइए, मैं आपकी क्या मदद कर सकता हूँ?"
+                "नमस्ते! मैं Bixby हूँ। बताइए, मैं आपकी क्या मदद कर सकता हूँ?"
             text.contains("thank") || text.contains("धन्यवाद") || text.contains("शुक्रिया") -> "आपका स्वागत है! 😊"
-            text.contains("who are you") || text.contains("तुम कौन हो") -> "मैं Bixbi हूँ — आपके डिवाइस पर चलने वाला निजी voice assistant."
+            text.contains("who are you") || text.contains("तुम कौन हो") -> "मैं Bixby हूँ — आपके डिवाइस पर चलने वाला निजी voice assistant."
             text.contains("how are you") || text.contains("कैसे हो") -> "मैं तैयार हूँ। आप कैसे हैं?"
             text == "help" || text.contains("kya kar sakte ho") || text.contains("what can you do") ->
                 "मैं call, app खोलना, torch, alarm, timer, time, date, battery, volume और camera में मदद कर सकता हूँ।"

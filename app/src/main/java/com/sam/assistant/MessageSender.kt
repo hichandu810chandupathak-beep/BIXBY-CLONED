@@ -26,7 +26,7 @@ object MessageSender {
         if (!installed(context, app)) return say("${label(app)} फोन में नहीं मिला।", "${label(app)} isn't installed.")
         if (!needsNumber(app)) {
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                .setPrimaryClip(ClipData.newPlainText("Bixbi message", body))
+                .setPrimaryClip(ClipData.newPlainText("Bixby message", body))
             context.startActivity(context.packageManager.getLaunchIntentForPackage(app)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return say("मैसेज कॉपी कर दिया है। ${label(app)} में सही व्यक्ति चुनकर पेस्ट करके भेजिए।",
                 "I copied the message. Choose the person in ${label(app)}, paste and send.")

@@ -31,7 +31,7 @@ class SamOrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet
     private var phase = 0f
     private var lastFrame = 0L
 
-    init { contentDescription = "Live Bixbi voice orb" }
+    init { contentDescription = "Live Bixby voice orb" }
 
     /** Loudness from 0 (silent) to 1 (loud). */
     fun voice(value: Float) { target = value.coerceIn(0f, 1f) }

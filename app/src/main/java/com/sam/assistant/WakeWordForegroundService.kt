@@ -88,16 +88,6 @@ class WakeWordForegroundService : Service() {
             sendStatus("Voice listening stopped.")
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_SAY) {
-            if (!listening) { stopSelf(startId); return START_NOT_STICKY }
-            val words = intent.getStringExtra(EXTRA_STATUS).orEmpty()
-            val engine = tts
-            if (!awaitingCommand && !inCall() && ttsReady && engine != null) {
-                Voice.apply(engine, this, words)
-                engine.speak(Voice.clean(words), TextToSpeech.QUEUE_ADD, null, "sam_reminder")
-            }
-            return START_STICKY
-        }
         Auto.schedule(this)
         // Android may refuse a microphone service restarted in the background.
         if (runCatching { startAsForeground() }.isFailure) { stopSelf(); return START_NOT_STICKY }
@@ -129,7 +119,7 @@ class WakeWordForegroundService : Service() {
         val pending = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_mic).setContentTitle("Bixbi voice listening")
+            .setSmallIcon(R.drawable.ic_mic).setContentTitle("Bixby voice listening")
             .setContentText("Say “Hey Bixby”. Tap to open.")
             .setContentIntent(pending).setOngoing(true).setSilent(true)
             .addAction(0, "Boliye", serviceAction(2, ACTION_ASSIST))
@@ -232,7 +222,7 @@ class WakeWordForegroundService : Service() {
         }
     }
 
-    /** While Sam is talking, "Hey Bixby" or "Bixbi stop" cuts it off. */
+    /** While Sam is talking, "Hey Bixby" or "Bixby stop" cuts it off. */
     private fun listenForInterrupt() {
         val loaded = model ?: return
         if (!listening || !awaitingCommand || inCall()) return
@@ -372,7 +362,7 @@ class WakeWordForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= 26) audioManager().requestAudioFocus(focus)
         val spoken = Voice.clean(result)
         ownWordsHaveStop = spoken.contains("stop", true) || spoken.contains("स्टॉप")
-        // A little softer, so the mic can still hear "Bixbi stop".
+        // A little softer, so the mic can still hear "Bixby stop".
         val softer = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.75f) }
         engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, softer, "sam_voice_reply")
         // A safety net only; a long answer must not be cut off by it.
@@ -469,7 +459,7 @@ class WakeWordForegroundService : Service() {
     }
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "Bixbi voice listening", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "Bixby voice listening", NotificationManager.IMPORTANCE_LOW)
                 .apply { description = "Visible notification while voice listening is active."; setShowBadge(false) }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -488,7 +478,6 @@ class WakeWordForegroundService : Service() {
         const val ACTION_STATUS = "com.sam.assistant.action.LISTENING_STATUS"
         const val ACTION_COMMAND_RESULT = "com.sam.assistant.action.COMMAND_RESULT"
         const val EXTRA_STATUS = "status"
-        const val ACTION_SAY = "com.sam.assistant.action.SAY"
         const val EXTRA_HEADSET = "headset"
         private const val CHANNEL_ID = "sam_voice_listener"
         private const val NOTIFICATION_ID = 4102

@@ -104,24 +104,32 @@ object Auto {
             .setContentIntent(open).setAutoCancel(true).build())
     }
 
-    /** Reads aloud only while Bixbi is already listening; otherwise the notification is enough. */
-    private fun say(context: Context, words: String) {
-        runCatching { context.startService(Intent(context, WakeWordForegroundService::class.java)
-            .setAction(WakeWordForegroundService.ACTION_SAY).putExtra(WakeWordForegroundService.EXTRA_STATUS, words)) }
-    }
-
-    private fun headlines(context: Context) = WebInfo.news("India", SamSettings.language(context) == "hi-IN")
-        .map { it.substringAfter(" | ") }
+    /** Label to Google News search: India and abroad, across the usual subjects. */
+    private val topics = listOf("India" to "India", "World" to "world", "Politics" to "politics",
+        "Sports" to "sports", "Tech" to "technology", "Business" to "business",
+        "Entertainment" to "entertainment", "Beauty" to "makeup beauty")
 
     /** Runs in the background: fetches the news and shows only headlines not shown before. */
     fun checkNews(context: Context) {
         if (!SamSettings.flag(context, "news")) return
         if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) !in 7..21) return
-        val seen = prefs(context).getString("seen", "").orEmpty().split('\n')
-        val fresh = headlines(context).filter { it !in seen }.take(3)
+        val seen = prefs(context).getString("seen", "").orEmpty().split('\n').filter { it.isNotEmpty() }
+        val hindi = SamSettings.language(context) == "hi-IN"
+        // Fetched side by side: Android gives a background receiver only a short time.
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(topics.size)
+        val found = topics.map { (label, query) ->
+            label to pool.submit<List<String>> { WebInfo.news("$query when:1d", hindi).map { it.substringAfter(" | ") } }
+        }
+        val fresh = mutableListOf<Pair<String, String>>()
+        found.forEach { (label, result) ->
+            val headline = runCatching { result.get(20, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+                .firstOrNull { title -> title !in seen && fresh.none { it.second == title } }
+            if (headline != null) fresh.add(label to headline)
+        }
+        pool.shutdownNow()
         if (fresh.isEmpty()) return
-        notify(context, 4201, "Latest news", fresh.joinToString("\n") { "• $it" })
-        prefs(context).edit().putString("seen", (fresh + seen).take(60).joinToString("\n")).apply()
+        notify(context, 4201, "Latest news", fresh.joinToString("\n") { "${it.first}: ${it.second}" })
+        prefs(context).edit().putString("seen", (fresh.map { it.second } + seen).take(200).joinToString("\n")).apply()
     }
 
     fun fire(context: Context, id: Int) {
@@ -133,10 +141,9 @@ object Auto {
         } else list.remove(item)
         store(context, list)
         val text = item.getString("text")
-        val message = if (text == "news") headlines(context).take(3).joinToString(". ")
-            .ifBlank { "News abhi nahi mil payi." } else text.ifBlank { "Aapka reminder." }
-        notify(context, id, if (text == "news") "Aaj ki news" else "Reminder", message)
-        say(context, if (text == "news") message else "Reminder: $message")
+        // Left over from the removed daily read-out.
+        if (text == "news") { alarms(context).cancel(pending(context, REMIND, id)); store(context, list.filter { it !== item }); return }
+        notify(context, id, "Reminder", text.ifBlank { "Aapka reminder." })
     }
 
     const val ACTION_NEWS = NEWS

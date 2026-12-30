@@ -9,7 +9,7 @@ class RemindersTest {
         assertEquals(Reminders.Request.At(9, 0, true, "dawai"), Reminders.parse("roz 9 baje dawai ka reminder lagao"))
         assertEquals(Reminders.Request.At(18, 30, false, "paani"), Reminders.parse("6:30 pm paani ka reminder"))
         assertEquals(Reminders.Request.After(10, "chai"), Reminders.parse("10 minute baad chai yaad dilana"))
-        assertEquals(Reminders.Request.At(8, 0, true, "news"), Reminders.parse("roz subah 8 baje news sunana"))
+        assertNull(Reminders.parse("roz subah 8 baje news sunana"))
         assertEquals(Reminders.Request.Clear, Reminders.parse("saare reminder hatao"))
         assertEquals(Reminders.Request.NeedTime, Reminders.parse("reminder lagao"))
         assertNull(Reminders.parse("aaj ki news sunao"))

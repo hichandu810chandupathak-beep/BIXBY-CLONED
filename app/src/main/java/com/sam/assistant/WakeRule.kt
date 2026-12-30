@@ -9,12 +9,12 @@ object WakeRule {
     /** Look-alikes measured to stop false wakes without blocking a real "hey bixby". */
     val DECOYS = listOf("hey big", "hey baby", "hey siri", "hello", "hey buddy", "hey boy", "hey man", "say something")
 
-    /** For the second listener that allows just "Bixbi": words that sound like it, so they are not taken for it. */
+    /** For the second listener that allows just "Bixby": words that sound like it, so they are not taken for it. */
     val SOLO_GRAMMAR = listOf("bixby", "hey bixby") + DECOYS +
         listOf("big", "baby", "busy", "pixie", "big boy", "biscuit", "taxi", "bix")
     private const val SOLO_CONFIDENCE = 0.75
 
-    /** Just "Bixbi", said on its own: no other words or speech around it. */
+    /** Just "Bixby", said on its own: no other words or speech around it. */
     fun acceptsSolo(text: String, confidences: List<Double>, peak: Int): Boolean =
         text.trim() == "bixby" && peak >= MIN_PEAK && confidences.size == 1 && confidences[0] >= SOLO_CONFIDENCE
 
