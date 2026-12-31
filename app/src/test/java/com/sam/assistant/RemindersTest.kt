@@ -13,6 +13,9 @@ class RemindersTest {
         assertEquals(Reminders.Request.Clear, Reminders.parse("saare reminder hatao"))
         assertEquals(Reminders.Request.NeedTime, Reminders.parse("reminder lagao"))
         assertNull(Reminders.parse("aaj ki news sunao"))
+        assertNull(Reminders.parse("maine reminder lagane ko nahi bola tha"))
+        assertNull(Reminders.parse("tum reminder ki baat kyun karte ho"))
+        assertNull(Reminders.parse("yeh reminder wali cheez theek nahi chal rahi"))
         assertNull(Reminders.parse("yaad hai mera naam kya hai"))
     }
 }

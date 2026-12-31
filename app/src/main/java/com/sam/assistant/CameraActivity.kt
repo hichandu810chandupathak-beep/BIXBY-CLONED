@@ -25,7 +25,7 @@ import java.io.File
 class CameraActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) open() else done("Camera permission chahiye.")
+        if (granted) open() else done("कैमरा की अनुमति चाहिए।")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +48,7 @@ class CameraActivity : ComponentActivity() {
                 provider.unbindAll()
                 provider.bindToLifecycle(this, selector, preview, capture)
                 handler.postDelayed({ take(capture) }, 2000L)
-            }.onFailure { done("Camera nahi khul paya.") }
+            }.onFailure { done("कैमरा नहीं खुल पाया।") }
         }, ContextCompat.getMainExecutor(this))
     }
 
@@ -63,8 +63,8 @@ class CameraActivity : ComponentActivity() {
             ImageCapture.OutputFileOptions.Builder(contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values).build()
         } else ImageCapture.OutputFileOptions.Builder(File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "$name.jpg")).build()
         capture.takePicture(options, ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageSavedCallback {
-            override fun onImageSaved(results: ImageCapture.OutputFileResults) = done("Photo save ho gayi.")
-            override fun onError(exception: ImageCaptureException) = done("Photo nahi li ja saki.")
+            override fun onImageSaved(results: ImageCapture.OutputFileResults) = done("फ़ोटो सेव हो गई।")
+            override fun onError(exception: ImageCaptureException) = done("फ़ोटो नहीं ली जा सकी।")
         })
     }
 

@@ -143,7 +143,7 @@ object Auto {
         val text = item.getString("text")
         // Left over from the removed daily read-out.
         if (text == "news") { alarms(context).cancel(pending(context, REMIND, id)); store(context, list.filter { it !== item }); return }
-        notify(context, id, "Reminder", text.ifBlank { "Aapka reminder." })
+        notify(context, id, "Reminder", text.ifBlank { "आपका रिमाइंडर।" })
     }
 
     const val ACTION_NEWS = NEWS

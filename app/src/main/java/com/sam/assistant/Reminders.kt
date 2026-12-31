@@ -19,10 +19,16 @@ object Reminders {
         "mujhe|ko|ka|ki|ke|liye|at|to|a|an|the|please|roz|daily|har din|every day|everyday|subah|shaam|sham|raat|dopahar|" +
         "morning|evening|night|sunana|sunao|batana)\\b|रिमाइंडर|याद|दिलाना|दिलाओ|दिला|लगाओ|लगा|करो|कर|दो|मुझे|को|का|की|के|लिए|रोज़|रोज|हर दिन|सुबह|शाम|रात|दोपहर|सुनाना|सुनाओ|बताना")
 
+    private val action = Regex("(^| )(lagao|laga|lagado|lagana|set|add|लगाओ|लगा|लगादो|लगाना|सेट)( |$)|yaad dila|याद दिला|remind me")
+
+    /** Without a time, only a clear request is asked "at what time?". */
+    private fun wantsOne(text: String) = action.containsMatchIn(text) || text.split(' ').size <= 2
+
     fun parse(raw: String): Request? {
         val text = raw.lowercase().replace(Regex("[,!?।]"), " ").replace(Regex("\\s+"), " ").trim()
         val everyDay = daily.containsMatchIn(text)
         if (!topic.containsMatchIn(text)) return null
+        if (Phrases.isComplaint(text) || Phrases.isQuestion(text)) return null
         if (Regex("hatao|delete|cancel|mitao|band|हटाओ|मिटाओ|बंद").containsMatchIn(text)) return Request.Clear
         if (Regex("batao|dikhao|list|kaun se|बताओ|दिखाओ").containsMatchIn(text) && !clock.containsMatchIn(text)) return Request.ListAll
 
@@ -31,7 +37,7 @@ object Reminders {
 
         val at = clock.find(text)
         if (at == null) {
-            val after = relative.find(text) ?: return Request.NeedTime
+            val after = relative.find(text) ?: return if (wantsOne(text)) Request.NeedTime else null
             val number = after.groupValues[1].toInt()
             val unit = after.groupValues[2]
             val minutes = if (unit.startsWith("h") || unit.startsWith("gh") || unit.startsWith("घ")) number * 60 else number

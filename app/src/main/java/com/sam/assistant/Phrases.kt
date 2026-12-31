@@ -30,6 +30,21 @@ object Phrases {
             Regex("(^| )how (?!much|many)").containsMatchIn(command.lowercase())
     }
 
+    private val complaint = Regex("(bola|kaha|boli|kahi) (tha|thi|hi nahi)|(nahi|nhi) (bola|kaha)|kab (bola|kaha)|" +
+        "(बोला|कहा|बोली|कही) (था|थी|ही नहीं)|नहीं (बोला|कहा)|कब (बोला|कहा)")
+
+    /** "I did not say that": talk about a command, not the command. A time in it makes it a request again. */
+    fun isComplaint(command: String) = command.none { it.isDigit() } && complaint.containsMatchIn(command.lowercase())
+
+    private val doIt = setOf("lagao", "laga", "lagado", "lagana", "set", "start", "chalu", "karo", "kar", "kardo",
+        "लगाओ", "लगा", "लगादो", "लगाना", "सेट", "चालू", "करो", "कर")
+
+    /** An alarm or timer word alone in a long sentence is only talk. */
+    fun asksToSet(command: String): Boolean {
+        val words = command.lowercase().split(' ').filter { it.isNotBlank() }
+        return !isComplaint(command) && (command.any { it.isDigit() } || words.size <= 2 || words.any { it in doIt })
+    }
+
     fun wantsSamOff(text: String) = stopService.matches(text.lowercase().replace(Regex("[,.!?।]"), " ")
         .replace(Regex("\\s+"), " ").trim())
 

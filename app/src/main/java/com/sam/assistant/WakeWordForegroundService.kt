@@ -68,6 +68,8 @@ class WakeWordForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        // Chat memory was removed; its saved file goes too.
+        java.io.File(filesDir, "chat_memory.jsonl").delete()
         androidx.core.content.ContextCompat.registerReceiver(this, power,
             android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         commandRouter = CommandRouter(this)

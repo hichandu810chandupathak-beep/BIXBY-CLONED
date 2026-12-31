@@ -42,7 +42,6 @@ class CommandRouter(private val context: Context) {
     }
     @Volatile private var draft: Draft? = null
     /** True when this exchange is conversation worth remembering. */
-    @Volatile private var memorable = false
 
     /** AI replies are already in the right language. */
     @Volatile private var fromAi = false
@@ -52,13 +51,11 @@ class CommandRouter(private val context: Context) {
         worker.execute {
             // Commands end here; conversation switches this back on.
             keepListening = false
-            memorable = false
             fromAi = false
             expectReply = false
             val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?(?:bixby\\b|bixbi\\b|बिक्सबी)[,!.]?\\s*"), "")
             val reply: (String) -> Unit = { message ->
                 val spoken = if (fromAi) message else Lang.localize(message, Lang.isHindi(text))
-                if (memorable && spoken.isNotBlank()) ChatMemory.add(context, text, spoken)
                 mainHandler.post { respond(spoken) }
             }
             runCatching { if (!answerDraft(text, reply) && !answerPending(text, reply)) run(text, reply) }.onFailure {
@@ -93,7 +90,7 @@ class CommandRouter(private val context: Context) {
         val whole = normalize(text)
         // Read before commands are split at "and", which may be part of a message.
         if (Phrases.wantsSamOff(whole)) { switchOff(respond); return }
-        Reminders.parse(text)?.let { fromAi = true; respond(Auto.handle(context, it)); return }
+        Reminders.parse(text)?.let { respond(Auto.handle(context, it)); return }
         Messaging.request(whole)?.let {
             val next = Draft(it.name, it.body, it.app, Lang.isHindi(text), Messaging.second(whole))
             proceed(next, respond)
@@ -223,7 +220,6 @@ class CommandRouter(private val context: Context) {
         }
         fromAi = true
         keepListening = true
-        memorable = found != null
         respond(found ?: if (hindi) "इसका ताज़ा जवाब अभी नहीं मिला। देखना हो तो 'search करके दिखाओ' बोलिए।"
             else "I couldn't get a fresh answer. Say 'search and show' to see it.")
     }
@@ -311,7 +307,7 @@ class CommandRouter(private val context: Context) {
         Phrases.creation(command)?.let {
             keepListening = false
             fromAi = true
-            respond(if (it == "video") "Video banana abhi Bixby me nahi hai." else Pictures.create(context, raw))
+            respond(if (it == "video") "Video banana abhi Bixby me nahi hai." else Lang.localize(Pictures.create(context, raw), Lang.isHindi(raw)))
             return
         }
         val hindi = Lang.isHindi(raw)
@@ -333,16 +329,6 @@ class CommandRouter(private val context: Context) {
         // The AI's "take photo" and "take selfie" commands end up here.
         Messaging.camera(command)?.let { openCamera(it, respond); return }
         if (DeviceActions(context).handle(raw, command, respond)) return
-        // Something talked about before is answered from the phone's own record.
-        if (useBrain && extractAppName(raw) == null) {
-            val online = hasInternet() && SamSettings.apiKey(context).isNotBlank()
-            ChatMemory.recall(context, raw, online)?.let {
-                fromAi = true
-                keepListening = true
-                respond((if (Lang.isHindi(raw)) "पहले की बातचीत से: " else "From our earlier chat: ") + it)
-                return
-            }
-        }
         val brain = useBrain && SamSettings.apiKey(context).isNotBlank() && hasInternet()
         // Canned replies are only a fallback, so that real conversation reaches the AI.
         if (!brain) AssistantCore.reply(raw)?.let { keepListening = true; respond(it); return }
@@ -364,7 +350,6 @@ class CommandRouter(private val context: Context) {
                 else -> {
                     fromAi = true
                     keepListening = true
-                    memorable = !answer.silent && !answer.failed && answer.reply.isNotBlank()
                     respond(if (answer.silent) "" else answer.reply.ifBlank { "Ek baar phir boliye." })
                 }
             }
@@ -431,7 +416,7 @@ class CommandRouter(private val context: Context) {
             }
         }
         val list = contacts.entries.map { it.toPair() }
-        val found = ContactMatch.find(name, list.map { normalize(it.first) })
+        val found = ContactMatch.findAny(name, list.map { normalize(it.first) })
         return found.direct to found.choices.map { list[it] }
     }
 

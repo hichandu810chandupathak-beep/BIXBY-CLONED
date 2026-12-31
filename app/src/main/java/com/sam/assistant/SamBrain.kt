@@ -43,14 +43,20 @@ Never claim that you did something you have no command for. Use the weather and 
     /** Blocking call; run it off the main thread. Errors come back as a reply. */
     @Synchronized
     fun ask(context: Context, text: String): Answer {
-        var failure = "AI se jawab nahi mila."
+        val hindi = Lang.isHindi(text)
+        fun say(hi: String, en: String) = if (hindi) hi else en
+        var failure = say("AI से जवाब नहीं मिला।", "I got no answer from the AI.")
         for (model in MODELS) {
             try {
                 val (code, response) = post(model, SamSettings.apiKey(context), body(text))
                 if (code != 200) {
-                    val detail = runCatching { JSONObject(response).getJSONObject("error").getString("message") }
-                        .getOrDefault("").take(160)
-                    failure = "AI error $code. $detail"
+                    failure = when (code) {
+                        429 -> say("मुफ़्त AI की सीमा पूरी हो गई है, थोड़ी देर बाद पूछिए।",
+                            "The free AI limit is used up; ask again in a while.")
+                        400, 401, 403 -> say("Gemini key में दिक्कत है। Settings में देखिए।",
+                            "There is a problem with the Gemini key. Check Settings.")
+                        else -> say("AI में अभी दिक्कत है, error $code।", "The AI has a problem right now, error $code.")
+                    }
                     if (code == 404 || code == 429 || code >= 500) continue
                     break
                 }
@@ -64,7 +70,15 @@ Never claim that you did something you have no command for. Use the weather and 
                 val actions = (0 until (list?.length() ?: 0)).map { list!!.optString(it).trim() }.filter { it.isNotEmpty() }
                 return Answer(actions, json.optString("reply").trim(), json.optBoolean("silent"))
             } catch (error: Exception) {
-                failure = "AI se connect nahi ho paya. Internet check karo."
+                failure = when (error) {
+                    is java.net.SocketTimeoutException -> say("AI ने जवाब देने में देर कर दी, दोबारा पूछिए।",
+                        "The AI took too long; please ask again.")
+                    is java.net.UnknownHostException -> say("इंटरनेट नहीं मिल रहा।", "I can't reach the internet.")
+                    is java.io.IOException -> say("AI तक बात नहीं पहुँची, दोबारा पूछिए।",
+                        "I couldn't reach the AI; please ask again.")
+                    else -> say("AI का जवाब समझ नहीं आया, दोबारा पूछिए।",
+                        "I couldn't read the AI's answer; please ask again.")
+                }
             }
         }
         return Answer(emptyList(), failure, failed = true)
@@ -75,7 +89,7 @@ Never claim that you did something you have no command for. Use the weather and 
         val request = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
             .put(file(mime, data))
             .put(JSONObject().put("text", "Answer in the user's language, in plain text without markdown. " + question)))))
-        var failure = "AI se jawab nahi mila."
+        var failure = "AI से जवाब नहीं मिला।"
         for (model in MODELS) {
             val answer = runCatching {
                 val (code, response) = post(model, SamSettings.apiKey(context), request.toString(), 60_000)
@@ -108,7 +122,7 @@ Never claim that you did something you have no command for. Use the weather and 
                 inline.optString("mimeType", "image/png"), "")
         }
         Picture(null, "", "AI ne photo nahi banayi. Kuchh aur likh kar try karo.")
-    }.getOrElse { Picture(null, "", "AI se connect nahi ho paya. Internet check karo.") }
+    }.getOrElse { Picture(null, "", "AI तक बात नहीं पहुँची, दोबारा कोशिश कीजिए।") }
 
     private fun file(mime: String, data: ByteArray) = JSONObject().put("inlineData", JSONObject().put("mimeType", mime)
         .put("data", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)))

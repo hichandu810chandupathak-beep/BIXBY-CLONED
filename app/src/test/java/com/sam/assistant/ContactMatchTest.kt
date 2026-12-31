@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContactMatchTest {
+    @Test fun acrossScripts() {
+        val names = listOf("tharkulla", "mummy", "rohit sharma")
+        assertEquals(listOf(0), ContactMatch.findAny("तरकुल", names).choices)
+        assertEquals(listOf(0), ContactMatch.findAny("tarkul", names).choices)
+        assertEquals(false, ContactMatch.findAny("तरकुल", names).direct)
+        assertEquals(listOf(1), ContactMatch.findAny("मम्मी", names).choices)
+        assertEquals(listOf(2), ContactMatch.findAny("रोहित शर्मा", names).choices)
+    }
+
     private val one = listOf("rahul sharma")
     private val two = listOf("rahul sharma", "rahul verma")
 

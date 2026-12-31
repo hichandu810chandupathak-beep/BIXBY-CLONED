@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.content.res.ColorStateList
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -132,10 +133,6 @@ class SettingsActivity : Activity() {
         card.addView(key)
         text("With a key, questions Bixby cannot handle are sent to Google.", 12f, R.color.secondary_text)
 
-        section("🧠  Chat memory")
-        val saved = text("Phone me save baatein: ${ChatMemory.count(this)}", 14f, R.color.secondary_text)
-        button("Memory mitao") { ChatMemory.clear(this); saved.text = "Phone me save baatein: 0" }
-
         section("📰  News and reminders")
         toggle("News notifications (every hour, 7 AM to 10 PM)", "news")
         val reminders = text("Reminders set: ${Auto.count(this)}", 14f, R.color.secondary_text)
@@ -156,6 +153,11 @@ class SettingsActivity : Activity() {
         button("Battery optimisation") { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         button("Permissions") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
         button("Phone voice settings") { open(Intent("com.android.settings.TTS_SETTINGS")) }
+        if (Build.VERSION.SDK_INT >= 26) button("\"Hey Bixby\" notification band karein") {
+            open(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, "sam_voice_listener"))
+        }
 
         section("ℹ️  About")
         button("Welcome page") { open(Intent(this, WelcomeActivity::class.java).putExtra(WelcomeActivity.EXTRA_PREVIEW, true)) }

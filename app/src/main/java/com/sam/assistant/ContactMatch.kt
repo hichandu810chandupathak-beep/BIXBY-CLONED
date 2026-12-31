@@ -20,6 +20,72 @@ object ContactMatch {
     fun key(word: String): String =
         word.replace("ee", "i").replace("oo", "u").replace(Regex("(\\p{L})\\1+"), "$1")
 
+    private const val VOWELS = "a aa i ee u oo ri lri e e e ai o o o au"
+    private val vowel = VOWELS.split(' ')
+    /** Letters in Unicode order from offset 0x15; the Indian scripts share this layout. */
+    private val consonant = ("k kh g gh n ch chh j jh n t th d dh n t th d dh n n p ph b bh m y r r l l l v sh sh s h").split(' ')
+    private val matra = mapOf(0x3E to "a", 0x3F to "i", 0x40 to "i", 0x41 to "u", 0x42 to "u", 0x43 to "ri",
+        0x45 to "e", 0x46 to "e", 0x47 to "e", 0x48 to "ai", 0x49 to "o", 0x4A to "o", 0x4B to "o", 0x4C to "au")
+    private val dotted = listOf("k", "kh", "g", "z", "r", "rh", "f", "y")
+
+    /** An Indian-script name written in English letters; other text is kept. */
+    fun romanize(text: String): String {
+        val out = StringBuilder()
+        var inherent = false
+        fun flush() { if (inherent) out.append('a'); inherent = false }
+        for (char in text) {
+            val code = char.code
+            if (code !in 0x0900..0x0D7F) {
+                // The last "a" of a word is not spoken.
+                if (char.isLetterOrDigit()) flush() else inherent = false
+                out.append(char)
+                continue
+            }
+            val at = code % 0x80
+            when {
+                at in 0x15..0x39 -> { flush(); out.append(consonant[at - 0x15]); inherent = true }
+                at in 0x58..0x5F -> { flush(); out.append(dotted[at - 0x58]); inherent = true }
+                at in matra -> { out.append(matra[at]); inherent = false }
+                at == 0x4D -> inherent = false
+                at in 0x05..0x14 -> { flush(); out.append(vowel[at - 0x05]) }
+                at == 0x01 || at == 0x02 || at == 0x70 -> { flush(); out.append('n') }
+            }
+        }
+        return out.toString()
+    }
+
+    /** Only the consonants, so "tharkulla" and "tarkul" sound the same. */
+    fun sound(name: String): String {
+        val plain = romanize(name).lowercase().replace("ph", "f").replace('w', 'v').replace('q', 'k')
+            .replace('z', 'j').replace(Regex("c(?!h)"), "k").replace(Regex("(?<=[bcdfgjklmnpqrstvx])h+"), "")
+            .replace(Regex("(?<=.)y(?= |$)"), "i")
+        return plain.split(' ').filter { it.isNotBlank() }.joinToString(" ") { word ->
+            (if (word.first() in "aeiou") "a" else "") +
+                word.filterNot { it in "aeiou" }.replace(Regex("(.)\\1+"), "$1")
+        }
+    }
+
+    /** [find], then the same in English letters, then by sound. A guess is always asked about. */
+    fun findAny(wanted: String, names: List<String>): Found {
+        val first = find(wanted, names)
+        if (first.choices.isNotEmpty()) return first
+        val said = romanize(wanted)
+        val written = names.map { romanize(it) }
+        val second = find(said, written)
+        if (second.choices.isNotEmpty())
+            return Found(second.direct && written[second.choices[0]] == said, second.choices)
+        val heard = sound(said)
+        val short = heard.replace(" ", "").length < 3
+        if (heard.isBlank()) return Found(false, emptyList())
+        val alike = written.indices.filter { index ->
+            val saved = sound(written[index])
+            // A very short sound fits many names, so the whole name must be about as long too.
+            if (short) saved == heard && kotlin.math.abs(written[index].length - said.length) <= 1
+            else saved.replace(" ", "") == heard.replace(" ", "") || saved.split(' ').any { it == heard }
+        }
+        return Found(false, alike.take(4))
+    }
+
     /** 2 same word, 1 nearly the same, 0 different. */
     private fun word(said: String, saved: String): Int {
         val a = key(said)

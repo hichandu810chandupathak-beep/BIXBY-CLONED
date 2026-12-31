@@ -1,5 +1,6 @@
 package com.sam.assistant
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,5 +36,18 @@ class PhrasesTest {
         assertNull(Phrases.music("youtube chalao"))
         assertTrue(Phrases.isPhoto("camera open kar ke photo click karo"))
         assertTrue(!Phrases.isPhoto("photos kholo"))
+    }
+
+    @Test fun questionsAreNotCommands() {
+        listOf("tumhari awaaz itni badli hui kyun lag rahi hai", "तुम्हारी आवाज़ ऐसी क्यों है",
+            "bluetooth kya hota hai", "how does a torch work").forEach { assertTrue(it, Phrases.isQuestion(it)) }
+        listOf("volume badhao", "awaaz kam karo", "how much battery", "torch on kar sakte ho kya")
+            .forEach { assertFalse(it, Phrases.isQuestion(it)) }
+    }
+
+    @Test fun talkIsNotACommand() {
+        listOf("maine alarm lagane ko nahi bola tha", "मैंने अलार्म के लिए नहीं कहा था",
+            "tumhe alarm sunai deta hai").forEach { assertTrue(it, !Phrases.asksToSet(it)) }
+        listOf("alarm lagao", "5 minute timer", "alarm").forEach { assertTrue(it, Phrases.asksToSet(it)) }
     }
 }
