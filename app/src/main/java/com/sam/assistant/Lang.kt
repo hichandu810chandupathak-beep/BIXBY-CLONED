@@ -11,6 +11,7 @@ object Lang {
 
     /** Pattern of a built-in message to its Hindi and English wording. */
     private val table: List<Triple<String, String, String>> = listOf(
+        Triple("Torch on karni hai ya off\\? Dobara boliye\\.", "टॉर्च चालू करनी है या बंद? दोबारा बोलिए।", "Torch on or off? Please say it again."),
         Triple("Ye command poori nahi ho payi: (\\w+)", "यह काम पूरा नहीं हो पाया: $1", "I couldn't finish that: $1"),
         Triple("Bixby app kholkar Contacts permission do\\.", "Bixby ऐप खोलकर कॉन्टैक्ट की अनुमति दीजिए।", "Open the Bixby app and allow Contacts."),
         Triple("(Front|Back) camera se photo le raha hoon\\.", "$1 कैमरे से फ़ोटो ले रहा हूँ।", "Taking a photo with the $1 camera."),

@@ -289,7 +289,7 @@ class CommandRouter(private val context: Context) {
     }
 
     private fun executeCommand(raw: String, useBrain: Boolean, respond: (String) -> Unit) {
-        val command = normalize(raw)
+        val command = Words.command(normalize(raw))
         if (command.isBlank()) { respond("Please say a complete command."); return }
         val words = command.split(' ')
         val wantsCall = command.startsWith("call ") || command.startsWith("phone ") ||
@@ -363,7 +363,7 @@ class CommandRouter(private val context: Context) {
         val brain = useBrain && SamSettings.apiKey(context).isNotBlank() && hasInternet()
         // Canned replies are only a fallback, so that real conversation reaches the AI.
         if (!brain) AssistantCore.reply(raw)?.let { keepListening = true; respond(it); return }
-        val appName = extractAppName(raw)
+        val appName = extractAppName(Words.command(normalize(raw)))
         val several = brain && Phrases.hasJoiner(command)
         if (!several && appName != null && launchApp(appName, respond)) return
         if (!hint && launchApp(command, respond, exactOnly = true)) return
@@ -452,13 +452,18 @@ class CommandRouter(private val context: Context) {
     }
 
     private fun launchApp(name: String, respond: (String) -> Unit, exactOnly: Boolean = false): Boolean {
-        val wanted = normalize(name)
+        val wanted = Words.app(normalize(name))
         fun best(apps: List<AppIndex.App>) = apps
             .map { it to score(wanted, normalize(it.label), normalize(it.packageName.substringAfterLast('.'))) }
             .filter { it.second >= if (exactOnly) 96 else 65 }
             .maxByOrNull { it.second }?.first
         // Rescan only when an explicit "open" request misses, for newly installed apps.
-        val app = best(AppIndex.apps(context)) ?: (if (exactOnly) null else best(AppIndex.apps(context, true))) ?: return false
+        // A name written differently may still sound the same; only a single such app is opened.
+        fun alike() = ContactMatch.sound(wanted).takeIf { it.replace(" ", "").length >= 3 }?.let { heard ->
+            AppIndex.apps(context).filter { ContactMatch.sound(normalize(it.label)) == heard }.singleOrNull()
+        }
+        val app = best(AppIndex.apps(context)) ?: (if (exactOnly) null else best(AppIndex.apps(context, true)) ?: alike())
+            ?: return false
         val intent = context.packageManager.getLaunchIntentForPackage(app.packageName) ?: return false
         launchIntent(intent, "Opening " + app.label + ".", respond)
         return true
@@ -503,7 +508,7 @@ class CommandRouter(private val context: Context) {
     }
 
     companion object {
-        private val callWords = setOf("call", "phone", "please", "ko", "karo", "karna", "kar", "do", "lagao", "कॉल", "फोन", "को", "करो", "कर", "दो", "लगाओ")
+        private val callWords = setOf("call", "phone", "please", "ko", "karo", "karna", "kar", "do", "lagao", "kijiye", "karein", "lagaiye", "dijiye", "कीजिए", "करें", "लगाइए", "लगा", "दीजिए", "प्लीज", "कॉल", "फोन", "को", "करो", "कर", "दो", "लगाओ")
         private val worker = Executors.newSingleThreadExecutor()
         private val mainHandler = Handler(Looper.getMainLooper())
     }
