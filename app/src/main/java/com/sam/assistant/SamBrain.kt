@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Online intelligence and conversation through the Gemini API, using the user's own key. */
+/** Online intelligence and conversation through the Gemini API: the user's own key if set, else Firebase. */
 object SamBrain {
     data class Answer(val commands: List<String>, val reply: String, val silent: Boolean = false, val failed: Boolean = false)
 
@@ -186,6 +186,7 @@ Never claim that you did something you have no command for. Use the weather and 
     }
 
     private fun post(model: String, key: String, body: String, timeout: Int = 15_000): Pair<Int, String> {
+        if (key.isBlank()) return FirebaseBrain.post(model, body, timeout)
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val connection = URL(url).openConnection() as HttpURLConnection
         try {

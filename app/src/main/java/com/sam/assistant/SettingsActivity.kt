@@ -207,7 +207,7 @@ class SettingsActivity : Activity() {
             setHintTextColor(getColor(R.color.secondary_text))
         }
         card.addView(key)
-        text("With a key, questions Bixby cannot handle are sent to Google.", 12f, R.color.secondary_text)
+        text("The key is optional. Questions Bixby cannot handle are sent to Google.", 12f, R.color.secondary_text)
 
         section("📰  News and reminders")
         toggle("News notifications (every hour, 7 AM to 10 PM)", "news")

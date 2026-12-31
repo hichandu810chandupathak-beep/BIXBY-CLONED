@@ -245,7 +245,7 @@ class CommandRouter(private val context: Context) {
         var found = if (key) SamBrain.search(context, question, hindi) else null
         if (found == null) {
             val headlines = WebInfo.news(query, hindi)
-            if (key) found = SamBrain.fromHeadlines(context, question, headlines, hindi)
+            found = SamBrain.fromHeadlines(context, question, headlines, hindi)
             if (found == null && headlines.isNotEmpty()) found =
                 (if (hindi) "ताज़ा खबरें: " else "Latest headlines: ") + headlines.take(3).joinToString(". ")
         }
@@ -333,7 +333,7 @@ class CommandRouter(private val context: Context) {
         val music = Phrases.music(command).takeUnless { question }
         // A long description of a song is a hint: let the AI work out which song is meant.
         val hint = music != null && useBrain && !music.playlist && music.app.isEmpty() && music.query.split(' ').size >= 4 &&
-            SamSettings.apiKey(context).isNotBlank() && hasInternet()
+            hasInternet()
         if (music != null && !hint) { keepListening = false; MediaActions.play(context, music, respond); return }
         Phrases.creation(command)?.let {
             keepListening = false
@@ -360,7 +360,7 @@ class CommandRouter(private val context: Context) {
         // The AI's "take photo" and "take selfie" commands end up here.
         Messaging.camera(command)?.let { openCamera(it, respond); return }
         if (DeviceActions(context).handle(raw, command, respond)) return
-        val brain = useBrain && SamSettings.apiKey(context).isNotBlank() && hasInternet()
+        val brain = useBrain && hasInternet()
         // Canned replies are only a fallback, so that real conversation reaches the AI.
         if (!brain) AssistantCore.reply(raw)?.let { keepListening = true; respond(it); return }
         val appName = extractAppName(raw)
