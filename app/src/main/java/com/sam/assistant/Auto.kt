@@ -77,6 +77,7 @@ object Auto {
 
     /** Starts the hourly news check if it is not already set. */
     fun schedule(context: Context) {
+        Routines.schedule(context)
         if (pending(context, NEWS, 1, PendingIntent.FLAG_NO_CREATE) != null) return
         alarms(context).setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + 60_000L,
             AlarmManager.INTERVAL_HOUR, pending(context, NEWS, 1))
@@ -94,42 +95,62 @@ object Auto {
         schedule(context)
     }
 
-    private fun notify(context: Context, id: Int, title: String, text: String) {
+    private fun notify(context: Context, id: Int, title: String, text: String, screen: Class<*> = MainActivity::class.java) {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
             NotificationChannel("bixbi_auto", "Reminders and news", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(context, 9, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, if (screen == MainActivity::class.java) 9 else 10,
+            Intent(context, screen), PendingIntent.FLAG_IMMUTABLE)
         manager.notify(id, NotificationCompat.Builder(context, "bixbi_auto").setSmallIcon(R.drawable.ic_mic)
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open).setAutoCancel(true).build())
     }
 
-    /** Label to Google News search: India and abroad, across the usual subjects. */
-    private val topics = listOf("India" to "India", "World" to "world", "Politics" to "politics",
-        "Sports" to "sports", "Tech" to "technology", "Business" to "business",
-        "Entertainment" to "entertainment", "Beauty" to "makeup beauty")
+    private class Topic(val label: String, val query: String, val hindiLabel: String, val hindiQuery: String)
+
+    /** India and abroad, across the usual subjects. */
+    private val topics = listOf(Topic("India", "India", "भारत", "भारत"), Topic("World", "world", "दुनिया", "दुनिया"),
+        Topic("Politics", "politics", "राजनीति", "राजनीति"), Topic("Sports", "sports", "खेल", "खेल"),
+        Topic("Tech", "technology", "तकनीक", "टेक्नोलॉजी"), Topic("Business", "business", "कारोबार", "कारोबार"),
+        Topic("Entertainment", "entertainment", "मनोरंजन", "मनोरंजन"), Topic("Beauty", "makeup beauty", "सौंदर्य", "ब्यूटी मेकअप"))
+
+    /** Headlines from recent notifications, newest first, for reading inside the app. */
+    fun stories(context: Context): List<NewsStory> = runCatching {
+        val list = JSONArray(prefs(context).getString("stories", "[]"))
+        (0 until list.length()).map { list.getJSONObject(it) }
+            .map { NewsStory(it.getString("label"), it.getString("title"), it.getString("link")) }
+    }.getOrDefault(emptyList())
 
     /** Runs in the background: fetches the news and shows only headlines not shown before. */
     fun checkNews(context: Context) {
         if (!SamSettings.flag(context, "news")) return
         if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) !in 7..21) return
         val seen = prefs(context).getString("seen", "").orEmpty().split('\n').filter { it.isNotEmpty() }
-        val hindi = SamSettings.language(context) == "hi-IN"
+        val allHindi = SamSettings.language(context) == "hi-IN"
         // Fetched side by side: Android gives a background receiver only a short time.
         val pool = java.util.concurrent.Executors.newFixedThreadPool(topics.size)
-        val found = topics.map { (label, query) ->
-            label to pool.submit<List<String>> { WebInfo.news("$query when:1d", hindi).map { it.substringAfter(" | ") } }
+        // Every other subject is in Hindi, so both scripts show up.
+        val found = topics.mapIndexed { index, topic ->
+            val hindi = allHindi || index % 2 == 0
+            val label = if (hindi) topic.hindiLabel else topic.label
+            val query = if (hindi) topic.hindiQuery else topic.query
+            label to pool.submit<List<Pair<String, String>>> { WebInfo.stories("$query when:1d", hindi) }
         }
-        val fresh = mutableListOf<Pair<String, String>>()
+        val fresh = mutableListOf<NewsStory>()
         found.forEach { (label, result) ->
-            val headline = runCatching { result.get(20, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-                .firstOrNull { title -> title !in seen && fresh.none { it.second == title } }
-            if (headline != null) fresh.add(label to headline)
+            val story = runCatching { result.get(20, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+                .firstOrNull { (title, _) -> title !in seen && fresh.none { it.title == title } }
+            if (story != null) fresh.add(NewsStory(label, story.first, story.second))
         }
         pool.shutdownNow()
         if (fresh.isEmpty()) return
-        notify(context, 4201, "Latest news", fresh.joinToString("\n") { "${it.first}: ${it.second}" })
-        prefs(context).edit().putString("seen", (fresh.map { it.second } + seen).take(200).joinToString("\n")).apply()
+        val kept = (fresh + stories(context)).distinctBy { it.title }.take(40)
+        prefs(context).edit()
+            .putString("seen", (fresh.map { it.title } + seen).take(200).joinToString("\n"))
+            .putString("stories", JSONArray(kept.map {
+                JSONObject().put("label", it.label).put("title", it.title).put("link", it.link)
+            }).toString()).apply()
+        notify(context, 4201, "Latest news", fresh.joinToString("\n") { "${it.label}: ${it.title}" }, NewsActivity::class.java)
     }
 
     fun fire(context: Context, id: Int) {
@@ -160,6 +181,10 @@ class AutoReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     Auto.ACTION_NEWS -> Auto.checkNews(app)
                     Auto.ACTION_REMIND -> Auto.fire(app, intent.getIntExtra("id", 0))
+                    Routines.ACTION -> Routines.all(app).firstOrNull { it.id == intent.getIntExtra("id", 0) }?.let {
+                        Routines.schedule(app)
+                        Routines.fire(app, it)
+                    }
                 }
             }
             result.finish()

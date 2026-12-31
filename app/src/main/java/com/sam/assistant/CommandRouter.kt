@@ -65,6 +65,33 @@ class CommandRouter(private val context: Context) {
         }
     }
 
+    /** For a routine started by time, charger or battery. */
+    fun routine(routine: Routines.Routine, respond: (String) -> Unit) {
+        worker.execute {
+            keepListening = false
+            expectReply = false
+            var message = ""
+            runCatching { runRoutine(routine) { message = it } }.onFailure { Log.e("Sam", "Routine failed", it) }
+            mainHandler.post { respond(message) }
+        }
+    }
+
+    private fun runRoutine(routine: Routines.Routine, respond: (String) -> Unit) {
+        val replies = mutableListOf<String>()
+        var first = true
+        Routines.steps(routine.thenText).forEach { step ->
+            if (step.say) replies.add(step.text) else Phrases.steps(step.text.lowercase()).forEach { command ->
+                // Give the previous app time to open.
+                if (!first) Thread.sleep(1500L)
+                first = false
+                executeCommand(command, true) { replies.add(Lang.localize(it, Lang.isHindi(routine.thenText))) }
+            }
+        }
+        keepListening = false
+        fromAi = true
+        respond(replies.filter { it.isNotBlank() }.joinToString(" "))
+    }
+
     /** Handles "yes", "no" or a name said after Sam asked whom to call. */
     private fun answerPending(text: String, respond: (String) -> Unit): Boolean {
         val choices = offered
@@ -90,6 +117,7 @@ class CommandRouter(private val context: Context) {
         val whole = normalize(text)
         // Read before commands are split at "and", which may be part of a message.
         if (Phrases.wantsSamOff(whole)) { switchOff(respond); return }
+        Routines.spoken(context, whole)?.let { runRoutine(it, respond); return }
         Reminders.parse(text)?.let { respond(Auto.handle(context, it)); return }
         Messaging.request(whole)?.let {
             val next = Draft(it.name, it.body, it.app, Lang.isHindi(text), Messaging.second(whole))

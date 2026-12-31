@@ -38,12 +38,91 @@ class SettingsActivity : Activity() {
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Look.wrap(base))
 
 
+    private val swipe by lazy { SideSwipe(this) }
+    /** Sliders and the text box need their own sideways drag. */
+    private val draggable = mutableListOf<View>()
+
+    /** A swipe from left to right closes Settings. */
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (swipe.detect(event, draggable, toLeft = false)) {
+            swipe.cancel(event) { super.dispatchTouchEvent(it) }
+            finish()
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, R.anim.sheet_out)
+    }
+
+    private fun keepDrags(view: View) {
+        if (view is SeekBar || view is EditText) draggable.add(view)
+        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) keepDrags(view.getChildAt(i))
+    }
+
+    private fun routines() {
+        val box = card
+        fun field(label: String) = EditText(this).apply {
+            hint = label
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setTextColor(getColor(R.color.primary_text))
+            setHintTextColor(getColor(R.color.secondary_text))
+        }.also { box.addView(it) }
+        text("IF: aapke bole shabd (jaise study mode), time (roz 7 am), charger lage / charger nikle, battery full, battery 20", 13f, R.color.secondary_text)
+        val ifBox = field("IF (agar)")
+        text("THEN: koi bhi command, comma se alag. Kuchh bulwana ho to \"bolo ...\"", 13f, R.color.secondary_text)
+        val thenBox = field("THEN (to)")
+        val saved = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun show() {
+            saved.removeAllViews()
+            Routines.all(this).forEach { routine ->
+                saved.addView(TextView(this).apply {
+                    text = "IF  ${routine.ifText}\nTHEN  ${routine.thenText}\n✕ hatane ke liye tap karein"
+                    textSize = 14f; setTextColor(getColor(R.color.primary_text)); setPadding(0, dp(10), 0, dp(10))
+                    setOnClickListener { Routines.remove(this@SettingsActivity, routine.id); show() }
+                })
+            }
+        }
+        button("Save") {
+            val condition = ifBox.text.toString().trim()
+            val action = thenBox.text.toString().trim()
+            if (condition.isEmpty() || action.isEmpty()) {
+                Toast.makeText(this, "IF aur THEN dono bharein", Toast.LENGTH_SHORT).show()
+            } else {
+                Routines.add(this, condition, action)
+                ifBox.text.clear(); thenBox.text.clear(); show()
+                val message = "रूटीन सेव हो गई। अगर $condition, तो $action।"
+                Routines.announce(this, message)
+                Toast.makeText(this, "Routine save ho gayi", Toast.LENGTH_SHORT).show()
+                say(message, true)
+            }
+        }
+        box.addView(saved)
+        show()
+        text("Taiyaar routines (tap karke bharein, phir Save)", 14f, R.color.primary_text)
+        listOf(
+            Triple("Good morning", "good morning", "time, date, aaj ka mausam, aaj ki news"),
+            Triple("Good night", "good night", "volume mute, torch off, bolo शुभ रात्रि"),
+            Triple("Study mode", "study mode", "volume mute, bolo पढ़ाई शुरू, ध्यान लगाइए"),
+            Triple("Battery full alert", "battery full", "bolo बैटरी पूरी भर गई, चार्जर निकाल लीजिए"),
+            Triple("Low battery alert", "battery 20", "bolo बैटरी कम है, चार्जर लगा लीजिए"),
+            Triple("Charger laga", "charger lage", "battery"),
+            Triple("Paani yaad dilao", "11:00 am", "bolo पानी पी लीजिए")
+        ).forEach { (label, condition, action) ->
+            button(label) { ifBox.setText(condition); thenBox.setText(action) }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Auto.schedule(this)
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(32)) }
         card = page
         setContentView(sheet())
+        // Once the page is filled, note which controls are dragged sideways.
+        page.post { keepDrags(page) }
         // The lower part of the screen only; a tap above it closes the settings.
         window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             (resources.displayMetrics.heightPixels * 0.68f).toInt())
@@ -162,6 +241,9 @@ class SettingsActivity : Activity() {
         section("ℹ️  About")
         button("Welcome page") { open(Intent(this, WelcomeActivity::class.java).putExtra(WelcomeActivity.EXTRA_PREVIEW, true)) }
         text("Bixby\nDesigned and developed by Chandan Pathak", 14f, R.color.secondary_text)
+
+        section("⚡  Routines and modes")
+        routines()
     }
 
     private var wakeModel: org.vosk.Model? = null

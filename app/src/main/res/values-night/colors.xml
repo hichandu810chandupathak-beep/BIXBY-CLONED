@@ -7,7 +7,13 @@
     <color name="accent">#FFC857</color>
     <color name="surface">#1C1B20</color>
     <color name="surface_stroke">#35323C</color>
-    <color name="bubble_me">#7A2E4E</color>
-    <color name="bubble_sam">#242229</color>
+    <color name="bubble_me">#1F5F86</color>
+    <color name="bubble_sam">#182B3A</color>
     <color name="hint">#837D8A</color>
+    <color name="home_bar">#1B3F5C</color>
+    <color name="home_accent">#8FD3FF</color>
+    <color name="home_surface">#12222F</color>
+    <color name="home_stroke">#2C536F</color>
+    <color name="home_button">#1C3A52</color>
+    <color name="home_send">#2B96D6</color>
 </resources>

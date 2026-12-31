@@ -19,26 +19,36 @@
     android:fitsSystemWindows="true"
     >
 
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="20dp"
-        android:paddingTop="20dp"
-        android:paddingBottom="16dp"
-        android:text="Bixby"
-        android:textColor="@color/primary_text"
-        android:textSize="24sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="22dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="12dp">
 
-    <ImageView
-        android:id="@+id/settingsButton"
-        android:layout_width="56dp"
-        android:layout_height="48dp"
-        android:layout_gravity="end"
-        android:padding="12dp"
-        android:src="@drawable/ic_settings"
-        android:tint="@color/primary_text"
-        android:contentDescription="Settings" />
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:letterSpacing="0.04"
+            android:text="Bixby"
+            android:textColor="@color/primary_text"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/settingsButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_icon_button"
+            android:padding="12dp"
+            android:src="@drawable/ic_settings"
+            android:tint="@color/home_accent"
+            android:contentDescription="Settings" />
+    </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/chatRecyclerView"
@@ -72,7 +82,7 @@
             android:contentDescription="Attach a file"
             android:padding="11dp"
             android:src="@drawable/ic_attach"
-            android:tint="@color/accent" />
+            android:tint="@color/home_accent" />
 
         <EditText
             android:id="@+id/messageInput"
@@ -100,7 +110,7 @@
             android:contentDescription="Voice input"
             android:padding="11dp"
             android:src="@drawable/ic_mic"
-            android:tint="@color/accent" />
+            android:tint="@color/home_accent" />
 
         <ImageButton
             android:id="@+id/sendButton"

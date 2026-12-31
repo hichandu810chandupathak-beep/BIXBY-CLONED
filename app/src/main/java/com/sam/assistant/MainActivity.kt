@@ -80,15 +80,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         shownLook = Look.mode(this)
-        window.statusBarColor = getColor(R.color.system_bar)
-        window.navigationBarColor = getColor(R.color.system_bar)
+        window.statusBarColor = getColor(R.color.home_bar)
+        window.navigationBarColor = getColor(R.color.home_bar)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         commandRouter = CommandRouter(this)
         tts = Voice.create(this) { status -> onInit(status) }
         val list = findViewById<RecyclerView>(R.id.chatRecyclerView)
         messageInput = findViewById(R.id.messageInput)
         listeningRequested = getSharedPreferences("sam_setup", MODE_PRIVATE).getBoolean("voice_listening_enabled", false)
-        findViewById<android.view.View>(R.id.settingsButton).setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        findViewById<android.view.View>(R.id.settingsButton).setOnClickListener { openSettings() }
         chatAdapter = ChatAdapter()
         list.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         list.adapter = chatAdapter
@@ -112,6 +112,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isNotEmpty()) callPermissions.launch(needed.toTypedArray())
         ContextCompat.registerReceiver(this, voiceReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private fun openSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java))
+        @Suppress("DEPRECATION") overridePendingTransition(R.anim.sheet_in, 0)
+    }
+
+    private val swipe by lazy { SideSwipe(this) }
+
+    /** A swipe from right to left opens Settings; typing in the message box is left alone. */
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (swipe.detect(event, listOf(findViewById<android.view.View>(R.id.messageComposer)), toLeft = true)) {
+            swipe.cancel(event) { super.dispatchTouchEvent(it) }
+            openSettings()
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onInit(status: Int) {

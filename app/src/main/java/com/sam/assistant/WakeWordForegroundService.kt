@@ -43,6 +43,7 @@ class WakeWordForegroundService : Service() {
     private var replyUntil = 0L
     /** The wake listener stays off until this time, so another sound can play. */
     private var pausedUntil = 0L
+    private val routineEvents = RoutineEvents()
     private val power = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (!listening || awaitingCommand || inCall()) return
@@ -72,6 +73,11 @@ class WakeWordForegroundService : Service() {
         java.io.File(filesDir, "chat_memory.jsonl").delete()
         androidx.core.content.ContextCompat.registerReceiver(this, power,
             android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        androidx.core.content.ContextCompat.registerReceiver(this, routineEvents, android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+        }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         commandRouter = CommandRouter(this)
         tts = Voice.create(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
@@ -466,7 +472,7 @@ class WakeWordForegroundService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
-    override fun onDestroy() { runCatching { unregisterReceiver(power) }; destroyed = true; stopListening(); model?.close(); model = null; hideFloatingOrb(); tts?.stop(); tts?.shutdown(); tts = null; super.onDestroy() }
+    override fun onDestroy() { runCatching { unregisterReceiver(power) }; runCatching { unregisterReceiver(routineEvents) }; destroyed = true; stopListening(); model?.close(); model = null; hideFloatingOrb(); tts?.stop(); tts?.shutdown(); tts = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {

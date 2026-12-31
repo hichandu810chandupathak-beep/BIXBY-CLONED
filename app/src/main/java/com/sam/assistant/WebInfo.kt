@@ -44,18 +44,31 @@ object WebInfo {
     }.getOrNull()
 
     /** Recent Google News headlines about [query], newest first, as "date | headline". */
-    fun news(query: String, hindi: Boolean): List<String> = runCatching {
+    fun news(query: String, hindi: Boolean): List<String> = runCatching { headlines(feed(query, hindi)) }.getOrDefault(emptyList())
+
+    /** The same news as (title, link), for reading inside the app. */
+    fun stories(query: String, hindi: Boolean): List<Pair<String, String>> = runCatching {
+        val rss = feed(query, hindi)
+        val links = Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL).findAll(rss).mapNotNull { match ->
+            val item = match.groupValues[1]
+            val link = Regex("<link>(.*?)</link>", RegexOption.DOT_MATCHES_ALL).find(item)?.groupValues?.get(1)?.trim()
+            headlines("<item>$item</item>").firstOrNull()?.substringAfter(" | ")?.let { title -> link?.let { title to it } }
+        }.toMap()
+        headlines(rss).map { it.substringAfter(" | ") }.mapNotNull { title -> links[title]?.let { title to it } }
+    }.getOrDefault(emptyList())
+
+    private fun feed(query: String, hindi: Boolean): String {
         val language = if (hindi) "hi" else "en"
         val address = "https://news.google.com/rss/search?q=${encode(query)}&hl=$language-IN&gl=IN&ceid=IN:$language"
         val connection = URL(address).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 8_000
             connection.readTimeout = 10_000
-            headlines(connection.inputStream.bufferedReader().use { it.readText() })
+            return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()
         }
-    }.getOrDefault(emptyList())
+    }
 
     fun headlines(rss: String, count: Int = 10): List<String> {
         val format = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.ENGLISH)
