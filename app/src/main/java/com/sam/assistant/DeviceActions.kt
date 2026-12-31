@@ -29,12 +29,7 @@ class DeviceActions(private val context: Context) {
 
         when {
             change && has("brightness", "ब्राइटनेस", "roshni", "रोशनी") -> changeBrightness(command, respond)
-            has("torch", "flashlight", "टॉर्च") -> when {
-                has("off", "band", "बंद") -> setTorch(false, respond)
-                has("on") || words.size <= 2 -> setTorch(true, respond)
-                // Never guess: a word that was not understood may have meant "off".
-                else -> respond("Torch on karni hai ya off? Dobara boliye.")
-            }
+            has("torch", "flashlight", "टॉर्च") -> setTorch(!has("off", "band", "बंद"), respond)
             has("timer", "टाइमर") && Phrases.asksToSet(command) -> setTimer(command, words, respond)
             has("alarm", "अलार्म") && Phrases.asksToSet(command) -> setAlarm(raw, words, respond)
             change && has("volume", "awaaz", "आवाज़", "आवाज", "वॉल्यूम") -> changeVolume(command, words, respond)
