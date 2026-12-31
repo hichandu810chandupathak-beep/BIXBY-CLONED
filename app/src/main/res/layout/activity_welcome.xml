@@ -1,36 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
- android:layout_height="match_parent" android:fillViewport="true" android:fitsSystemWindows="true" android:background="@color/screen_background">
+ android:layout_height="match_parent" android:fillViewport="true" android:fitsSystemWindows="true" android:background="@drawable/bg_home">
  <LinearLayout android:id="@+id/welcomeContent" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
-  android:gravity="center_horizontal" android:padding="24dp" android:focusableInTouchMode="true">
-  <ImageView android:id="@+id/welcomeIcon" android:layout_width="132dp" android:layout_height="132dp"
-   android:layout_marginTop="16dp" android:src="@drawable/ic_launcher_full" android:contentDescription="Bixby"/>
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="Meet Bixby"
-   android:textColor="@color/primary_text" android:textSize="34sp" android:textStyle="bold"/>
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:layout_marginBottom="14dp"
-   android:text="Your personal voice assistant" android:textColor="@color/secondary_text" android:textSize="15sp"/>
-  <LinearLayout style="@style/Card">
-   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Just say “Hey Bixby”" android:textColor="@color/primary_text" android:textSize="16sp" android:textStyle="bold"/>
-   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Offline wake word, then talk naturally." android:textColor="@color/secondary_text" android:textSize="13sp"/>
+  android:gravity="center" android:paddingHorizontal="24dp" android:paddingVertical="32dp" android:focusableInTouchMode="true">
+  <ImageView android:id="@+id/welcomeIcon" android:layout_width="120dp" android:layout_height="120dp"
+   android:elevation="6dp" android:src="@drawable/ic_launcher_full" android:contentDescription="Bixby"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp"
+   android:gravity="center" android:text="Meet Bixby" android:textColor="@color/primary_text" android:textSize="34sp" android:textStyle="bold"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:layout_marginBottom="16dp"
+   android:gravity="center" android:text="Your personal voice assistant" android:textColor="@color/secondary_text" android:textSize="16sp"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+   android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="16dp" android:background="@drawable/bg_message_composer">
+   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Just say “Hey Bixby”" android:textColor="@color/home_accent" android:textSize="17sp" android:textStyle="bold"/>
+   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Offline wake word, then talk naturally." android:textColor="@color/secondary_text" android:textSize="14sp" android:lineSpacingExtra="2dp"/>
   </LinearLayout>
-  <LinearLayout style="@style/Card">
-   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Get things done" android:textColor="@color/primary_text" android:textSize="16sp" android:textStyle="bold"/>
-   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Apps, calls, music, photos and several commands at once." android:textColor="@color/secondary_text" android:textSize="13sp"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+   android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="16dp" android:background="@drawable/bg_message_composer">
+   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Get things done" android:textColor="@color/home_accent" android:textSize="17sp" android:textStyle="bold"/>
+   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Apps, calls, music, photos and several commands at once." android:textColor="@color/secondary_text" android:textSize="14sp" android:lineSpacingExtra="2dp"/>
   </LinearLayout>
-  <LinearLayout style="@style/Card">
-   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Speaks your language" android:textColor="@color/primary_text" android:textSize="16sp" android:textStyle="bold"/>
-   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Hindi, English and more Indian languages." android:textColor="@color/secondary_text" android:textSize="13sp"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+   android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="16dp" android:background="@drawable/bg_message_composer">
+   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Speaks your language" android:textColor="@color/home_accent" android:textSize="17sp" android:textStyle="bold"/>
+   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Hindi, English and more Indian languages." android:textColor="@color/secondary_text" android:textSize="14sp" android:lineSpacingExtra="2dp"/>
   </LinearLayout>
-  <EditText android:id="@+id/phoneNumberInput" android:layout_width="match_parent" android:layout_height="54dp"
-   android:layout_marginTop="18dp" android:hint="Phone number (optional, stays on this phone)" android:inputType="phone"
-   android:padding="14dp" android:textSize="14sp" android:textColor="@color/primary_text" android:textColorHint="@color/hint" android:backgroundTint="@color/accent"/>
+  <EditText android:id="@+id/phoneNumberInput" android:layout_width="match_parent" android:layout_height="wrap_content"
+   android:minHeight="56dp" android:layout_marginTop="28dp" android:hint="Phone number (optional, stays on this phone)" android:inputType="phone"
+   android:paddingHorizontal="20dp" android:paddingVertical="14dp" android:textSize="14sp" android:textColor="@color/primary_text"
+   android:textColorHint="@color/hint" android:background="@drawable/bg_message_composer"/>
   <Button android:id="@+id/getStartedButton" android:layout_width="match_parent" android:layout_height="56dp"
-   android:layout_marginTop="14dp" android:text="Get Started" android:textAllCaps="false" android:textSize="17sp"/>
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="34dp"
-   android:text="DESIGNED &amp; DEVELOPED BY" android:textColor="@color/secondary_text" android:textSize="12sp" android:letterSpacing="0.2"/>
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:gravity="center"
-   android:text="CHANDAN PATHAK" android:textColor="@color/accent" android:textSize="32sp" android:textStyle="bold"/>
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:gravity="center"
-   android:text="Built with Android · Kotlin · Vosk · Gemini API (optional)" android:textColor="@color/secondary_text" android:textSize="12sp"/>
+   android:layout_marginTop="14dp" android:text="Get Started" android:textAllCaps="false" android:textSize="17sp"
+   android:textStyle="bold" android:textColor="#FFFFFF" android:background="@drawable/bg_send_button"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="36dp" android:letterSpacing="0.2"
+   android:gravity="center" android:text="DESIGNED &amp; DEVELOPED BY" android:textColor="@color/secondary_text" android:textSize="12sp"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+   android:gravity="center" android:text="CHANDAN PATHAK" android:textColor="@color/home_accent" android:textSize="28sp" android:textStyle="bold"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+   android:gravity="center" android:text="Built with Android · Kotlin · Vosk · Gemini API (optional)" android:textColor="@color/secondary_text" android:textSize="12sp"/>
  </LinearLayout>
 </ScrollView>

@@ -15,6 +15,8 @@ class WelcomeActivity : ComponentActivity() {
   val preview=intent.getBooleanExtra(EXTRA_PREVIEW,false)
   if(!preview&&prefs.getBoolean("welcome_complete",false)){openHome();return}
   setContentView(R.layout.activity_welcome)
+  window.statusBarColor=getColor(R.color.home_bar)
+  window.navigationBarColor=getColor(R.color.home_bar)
   animateIn()
   findViewById<Button>(R.id.getStartedButton).setOnClickListener {
    if(preview){finish();return@setOnClickListener}
