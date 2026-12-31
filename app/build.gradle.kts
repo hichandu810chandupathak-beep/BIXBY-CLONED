@@ -17,6 +17,23 @@ android {
         versionName = "1.0"
     }
 
+    // The permanent signing key comes from GitHub secrets; it is never stored in the repository.
+    val releaseStore = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (!releaseStore.isNullOrBlank()) create("release") {
+            storeFile = file(releaseStore)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "bixby"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
     buildFeatures {
         compose = true
     }

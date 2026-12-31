@@ -14,6 +14,9 @@ jobs:
   build-debug-apk:
     name: Build and upload Debug APK
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
 
     steps:
       - name: Checkout repository
@@ -37,6 +40,12 @@ jobs:
           path: ~/.config/.android/debug.keystore
           key: sam-debug-keystore
 
+      - name: Restore the release signing key
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/bixby.p12"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/bixby.p12" >> "$GITHUB_ENV"
+
       - name: Build Debug APK
         env:
           ANDROID_USER_HOME: /home/runner/.config/.android
@@ -49,3 +58,15 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload Release APK
+        if: env.KEYSTORE_B64 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bixby-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
