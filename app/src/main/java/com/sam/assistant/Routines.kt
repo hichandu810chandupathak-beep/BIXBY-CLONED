@@ -42,7 +42,7 @@ object Routines {
     fun trigger(ifText: String): Trigger {
         val text = clean(ifText)
         fun has(pattern: String) = Regex(pattern).containsMatchIn(text)
-        if (has("charger|charging|चार्ज")) return if (has("nikal|hata|unplug|remove|disconnect|निकाल|हटा"))
+        if (has("charger|charging|चार्ज")) return if (has("nikal|nikle|nikla|nikaal|hata|unplug|remove|disconnect|निकाल|निकल|हटा"))
             Trigger.Unplugged else Trigger.Plugged
         if (has("battery|बैटरी")) {
             if (has("full|फुल|poori|पूरी")) return Trigger.Full
