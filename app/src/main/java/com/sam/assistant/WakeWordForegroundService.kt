@@ -325,7 +325,16 @@ class WakeWordForegroundService : Service() {
                     if (chatting && phrase.lowercase(Locale.ROOT).trim() in setOf("bas", "stop", "bye", "chup", "ruko", "thank you", "shukriya", "बस", "रुको")) {
                         handler.post(resume); return
                     }
-                    commandRouter.execute(phrase) { result -> answer(result) }
+                    commandRouter.execute(phrase) { result ->
+                        // The action is shown first; the reply follows it.
+                        val screen = Acted.screen
+                        val media = Acted.media
+                        Acted.clear()
+                        if (screen) hideFloatingOrb()
+                        if (screen || media) handler.postDelayed({ if (awaitingCommand) answer(result) },
+                            if (media) 650L else 300L)
+                        else answer(result)
+                    }
                 }
             })
             val language = SamSettings.language(this)
@@ -333,8 +342,8 @@ class WakeWordForegroundService : Service() {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L)
             if (Build.VERSION.SDK_INT >= 33) request.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, hints)
             it.startListening(request)
         }

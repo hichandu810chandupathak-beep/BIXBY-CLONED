@@ -156,7 +156,7 @@ class DeviceActions(private val context: Context) {
 
     private fun start(intent: Intent, message: String, respond: (String) -> Unit) {
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onSuccess { respond(message) }
+            .onSuccess { Acted.screen = true; respond(message) }
             .onFailure { respond("No app on this phone can do that.") }
     }
 }

@@ -34,6 +34,7 @@ object MediaActions {
             else -> KeyEvent.KEYCODE_MEDIA_PLAY to "Gaana chalu kiya."
         }
         // Music paused for listening resumes by itself, so send the key just after that.
+        Acted.media = true
         Handler(Looper.getMainLooper()).postDelayed({ key(context, code) }, 500L)
         respond(message)
     }
@@ -59,6 +60,7 @@ object MediaActions {
         val what = music.query.ifBlank { "music" }
         for (app in order + listOf<String?>(null)) {
             if (runCatching { context.startActivity(Intent(intent).setPackage(app)) }.isSuccess) {
+                Acted.screen = true
                 respond("$what chalane ke liye bhej diya.")
                 if (app != null) ensurePlaying(context.applicationContext, music.query)
                 return
@@ -66,7 +68,7 @@ object MediaActions {
         }
         val web = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(what))
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, web).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onSuccess { respond("YouTube par $what search kiya.") }
+            .onSuccess { Acted.screen = true; respond("YouTube par $what search kiya.") }
             .onFailure { respond("Koi music app nahi mila.") }
     }
 
@@ -89,6 +91,7 @@ object MediaActions {
         val choices = listOfNotNull(Intent(search).putExtra(SearchManager.QUERY, query).setPackage(app),
             web.takeIf { app == YOUTUBE }, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         if (choices.none { runCatching { context.startActivity(it) }.isSuccess }) { respond("$label nahi khul paya."); return }
+        Acted.screen = true
         respond(if (app == YOUTUBE) "YouTube par $query khol diya. Na chale to video dabaiye."
             else "$label par ${query.ifBlank { "gaana" }} chala raha hoon.")
         ensurePlayingIn(context.applicationContext, app, music.query.isBlank())

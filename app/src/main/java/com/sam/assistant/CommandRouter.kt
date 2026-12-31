@@ -53,6 +53,7 @@ class CommandRouter(private val context: Context) {
             keepListening = false
             fromAi = false
             expectReply = false
+            Acted.clear()
             val text = raw.trim().replace(Regex("(?i)^(?:hey\\s+)?(?:bixby\\b|bixbi\\b|बिक्सबी)[,!.]?\\s*"), "")
             val reply: (String) -> Unit = { message ->
                 val spoken = if (fromAi) message else Lang.localize(message, Lang.isHindi(text))
@@ -208,6 +209,7 @@ class CommandRouter(private val context: Context) {
             else -> {
                 if (!Messaging.agreed(said)) { fromAi = false; return false }
                 keepListening = false
+                Acted.screen = true
                 respond(MessageSender.send(context, current.app, current.number, current.body, current.hindi))
             }
         }
@@ -223,7 +225,7 @@ class CommandRouter(private val context: Context) {
             runCatching {
                 context.startActivity(Intent(context, CameraActivity::class.java)
                     .putExtra(CameraActivity.EXTRA_FRONT, request.front).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.onSuccess { respond("$side se photo le raha hoon.") }.onFailure { respond("Camera nahi khul paya.") }
+            }.onSuccess { Acted.screen = true; respond("$side se photo le raha hoon.") }.onFailure { respond("Camera nahi khul paya.") }
             return
         }
         val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -232,6 +234,7 @@ class CommandRouter(private val context: Context) {
             .putExtra("android.intent.extra.USE_FRONT_CAMERA", request.front)
             .putExtra("android.intent.extras.LENS_FACING_FRONT", side)
         if (runCatching { context.startActivity(intent) }.isFailure) { respond("Camera nahi khul paya."); return }
+        Acted.screen = true
         val name = if (request.front) "Front camera" else "Back camera"
         respond("$name khol diya.")
     }
@@ -483,7 +486,7 @@ class CommandRouter(private val context: Context) {
 
     private fun launchIntent(intent: Intent, message: String, respond: (String) -> Unit) {
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onSuccess { respond(message) }
+            .onSuccess { Acted.screen = true; respond(message) }
             .onFailure { respond("That action is not available on this Android version.") }
     }
 
