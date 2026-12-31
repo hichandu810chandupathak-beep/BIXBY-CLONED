@@ -9,7 +9,7 @@
  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
  <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
  <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
- <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="@string/launcher_name"
+ <application android:name=".SamApp" android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="@string/launcher_name"
   android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@style/Theme.Sam">
   <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
   <activity android:name=".WelcomeActivity" android:exported="true" android:windowSoftInputMode="adjustResize"><intent-filter>
