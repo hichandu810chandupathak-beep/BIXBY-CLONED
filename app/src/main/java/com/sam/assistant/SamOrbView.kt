@@ -25,7 +25,7 @@ class SamOrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val screen = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
     private val path = Path()
-    private val colors = intArrayOf(0xFFFFC857.toInt(), 0xFFFF5D8F.toInt(), 0xFF2EE6A8.toInt())
+    private val colors = intArrayOf(0xFF1E88D8.toInt(), 0xFF38A9E8.toInt(), 0xFF8FD3FF.toInt())
     private var target = 0f
     private var level = 0f
     private var phase = 0f
@@ -58,7 +58,7 @@ class SamOrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         val base = side * (0.26f + 0.07f * level)
 
         paint.xfermode = null
-        paint.shader = RadialGradient(cx, cy, side / 2f, intArrayOf(0x66FF9E6D, 0x222EE6A8, 0),
+        paint.shader = RadialGradient(cx, cy, side / 2f, intArrayOf(0x667CC8FF, 0x22BDE4FD, 0),
             floatArrayOf(0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, side / 2f, paint)
 
