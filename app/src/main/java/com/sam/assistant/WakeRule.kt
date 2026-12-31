@@ -18,6 +18,19 @@ object WakeRule {
     fun acceptsSolo(text: String, confidences: List<Double>, peak: Int): Boolean =
         text.trim() == "bixby" && peak >= MIN_PEAK && confidences.size == 1 && confidences[0] >= SOLO_CONFIDENCE
 
+    /** A quieter-moment level above this means the surroundings are loud. */
+    const val NOISY_PEAK = 1500
+
+    /**
+     * Loud surroundings: even the quieter moments of the last few seconds are loud. A voice in a
+     * quiet room has pauses between words, so it does not count.
+     */
+    fun noisy(peaks: Collection<Int>): Boolean =
+        peaks.size >= 10 && peaks.sorted()[peaks.size / 5] >= NOISY_PEAK
+
+    /** In loud surroundings "bixby" among other sounds is enough, with no confidence check. */
+    fun noisyHit(text: String): Boolean = "bixby" in text.split(' ')
+
     /** What Sam last heard, shown in Settings to explain why it did or did not wake. */
     @Volatile var last = "Nothing heard yet."
 

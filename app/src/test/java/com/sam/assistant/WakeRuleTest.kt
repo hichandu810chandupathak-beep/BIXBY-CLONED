@@ -37,4 +37,13 @@ class WakeRuleTest {
         assertTrue(Phrases.asksDeveloper("tumhe kisne banaya"))
         assertFalse(Phrases.asksDeveloper("taj mahal kisne banaya"))
     }
+
+    @Test fun loudSurroundings() {
+        assertTrue(WakeRule.noisy(List(30) { 4000 }))
+        assertFalse(WakeRule.noisy(List(20) { 200 } + List(10) { 9000 }))
+        assertFalse(WakeRule.noisy(List(5) { 9000 }))
+        assertTrue(WakeRule.noisyHit("[unk] hey bixby [unk]"))
+        assertTrue(WakeRule.noisyHit("bixby"))
+        assertFalse(WakeRule.noisyHit("hey big bix"))
+    }
 }

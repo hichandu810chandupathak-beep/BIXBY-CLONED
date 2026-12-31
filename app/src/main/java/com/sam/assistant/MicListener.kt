@@ -74,6 +74,9 @@ class MicListener(
             var gain = 1f
             var loudest = 0
             var soloLoudest = 0
+            // The last three seconds, to tell loud surroundings from a quiet room.
+            val recent = ArrayDeque<Int>()
+            var hits = 0
             while (running) {
                 val count = mic.read(buffer, 0, buffer.size)
                 if (count < 0) error("Microphone read failed")
@@ -84,6 +87,8 @@ class MicListener(
                 WakeRule.readAt = System.nanoTime() / 1_000_000
                 if (peak > 30) WakeRule.soundAt = WakeRule.readAt
                 loudest = maxOf(loudest, peak)
+                recent.addLast(peak)
+                if (recent.size > 30) recent.removeFirst()
                 // Boost quiet speech only; room noise stays as it is.
                 val wanted = if (peak > WakeRule.MIN_PEAK) (14000f / peak).coerceIn(1f, 12f) else 1f
                 gain += (wanted - gain) * if (wanted < gain) 1f else 0.3f
@@ -123,7 +128,8 @@ class MicListener(
                 if (finished) loudest = 0
                 soloLoudest = maxOf(soloLoudest, peak)
                 val alone = solo
-                if (alone != null && alone.acceptWaveForm(buffer, count)) {
+                val soloDone = alone != null && alone.acceptWaveForm(buffer, count)
+                if (alone != null && soloDone) {
                     val said = JSONObject(alone.result)
                     val words = said.optJSONArray("result")
                     val confidences = (0 until (words?.length() ?: 0))
@@ -135,6 +141,21 @@ class MicListener(
                     }
                     soloLoudest = 0
                 }
+                // Extra, only in loud surroundings: there is no pause to end a sentence, so react
+                // while it is still being heard. The checks above are unchanged for a quiet room.
+                if (phrase == null && interrupts.isEmpty() && alone != null && WakeRule.noisy(recent)) {
+                    val other = if (soloDone) null else JSONObject(alone.partialResult)
+                    val main1 = WakeRule.noisyHit(json.optString(if (finished) "text" else "partial"))
+                    val second = other != null && WakeRule.noisyHit(other.optString("partial"))
+                    hits = if (main1 || second) hits + 1 else 0
+                    // Heard twice in a row, so that a single stray guess does not wake it.
+                    if (hits >= 2 || (finished && main1)) {
+                        phrase = "bixby"
+                        if (speaker != null) voice = speakerPrint(
+                            if (main1 && finished) json else JSONObject((if (main1) speech else alone).finalResult))
+                        WakeRule.last = "Heard \"bixby\" in loud surroundings."
+                    }
+                } else hits = 0
                 if (phrase != null) {
                     val found = phrase
                     val print = voice
