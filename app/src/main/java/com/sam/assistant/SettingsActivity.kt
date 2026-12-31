@@ -123,11 +123,8 @@ class SettingsActivity : Activity() {
         setContentView(sheet())
         // Once the page is filled, note which controls are dragged sideways.
         page.post { keepDrags(page) }
-        // The lower part of the screen only; a tap above it closes the settings.
-        window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (resources.displayMetrics.heightPixels * 0.68f).toInt())
-        window.setGravity(android.view.Gravity.BOTTOM)
-        setFinishOnTouchOutside(true)
+        window.statusBarColor = getColor(R.color.home_bar)
+        window.navigationBarColor = getColor(R.color.home_bar)
 
         section("🎨  Appearance")
         val modes = listOf("Follow phone" to "system", "Light" to "light", "Dark" to "dark")
@@ -318,14 +315,10 @@ class SettingsActivity : Activity() {
     private fun sheet(): View {
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val round = dp(28).toFloat()
-            background = GradientDrawable().apply {
-                setColor(getColor(R.color.screen_background))
-                cornerRadii = floatArrayOf(round, round, round, round, 0f, 0f, 0f, 0f)
-            }
+            // Full screen, on the same background as the main page.
+            background = getDrawable(R.drawable.bg_home)
+            fitsSystemWindows = true
         }
-        sheet.addView(View(this).apply { background = rounded(getColor(R.color.surface_stroke), 3) },
-            LinearLayout.LayoutParams(dp(44), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(10) })
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(22), dp(6), dp(12), dp(6)) }
         header.addView(TextView(this).apply {
             text = "Settings"; textSize = 24f; setTypeface(typeface, Typeface.BOLD)
@@ -347,7 +340,7 @@ class SettingsActivity : Activity() {
         card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(14))
-            background = rounded(getColor(R.color.surface), 20).apply { setStroke(dp(1), faded(tint, 0x66)) }
+            background = rounded(getColor(R.color.home_surface), 20).apply { setStroke(dp(1), faded(tint, 0x66)) }
         }
         page.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
