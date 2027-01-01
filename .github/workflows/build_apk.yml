@@ -78,6 +78,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk Bixby.apk
-          gh release create "beta-${{ github.run_number }}" Bixby.apk --target "$GITHUB_SHA" \
-            --title "Bixby beta (build ${{ github.run_number }})" --notes "Beta build. Not affiliated with Samsung."
+          gh release create "v1.0-${{ github.run_number }}" Bixby.apk --target "$GITHUB_SHA" \
+            --title "Bixby (build ${{ github.run_number }})" --notes "Stable version. Not affiliated with Samsung."
 
