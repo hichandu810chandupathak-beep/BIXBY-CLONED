@@ -241,6 +241,11 @@ class SettingsActivity : Activity() {
 
         section("⚡  Routines and modes")
         routines()
+
+        section("👤  Account")
+        val account = text(GoogleLogin.status(), 14f, R.color.secondary_text)
+        button("Sign in with Google") { GoogleLogin.signIn(this) { account.text = it } }
+        button("Sign out") { GoogleLogin.signOut(this) { account.text = it } }
     }
 
     private var wakeModel: org.vosk.Model? = null

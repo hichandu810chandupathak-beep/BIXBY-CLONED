@@ -12,7 +12,20 @@
           "package_name": "com.sam.assistant"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "715383213064-8uj3pv4ue537ph72n0vjhjeo0u67kbbn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sam.assistant",
+            "certificate_hash": "5ba860a58c251a00b96e44641fac2b4cabd26835"
+          }
+        },
+        {
+          "client_id": "715383213064-rv5bv427bfkviposr40b9ms89ojmb1ld.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAJuYSe-Hvi_Dk4UQPN2Z6JsKx-f2ph3MI"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "715383213064-rv5bv427bfkviposr40b9ms89ojmb1ld.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
