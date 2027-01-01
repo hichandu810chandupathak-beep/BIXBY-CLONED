@@ -207,7 +207,7 @@ class SettingsActivity : Activity() {
             setHintTextColor(getColor(R.color.secondary_text))
         }
         card.addView(key)
-        text("The key is optional. Questions Bixby cannot handle are sent to Google.", 12f, R.color.secondary_text)
+        text("Without a key you get 5 free AI chats a day; with your own key there is no app limit. Questions Bixby cannot handle are sent to Google.", 12f, R.color.secondary_text)
 
         section("📰  News and reminders")
         toggle("News notifications (every hour, 7 AM to 10 PM)", "news")

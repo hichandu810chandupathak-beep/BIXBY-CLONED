@@ -240,12 +240,15 @@ class CommandRouter(private val context: Context) {
     }
 
     /** Google-grounded answer if the key allows it, else today's Google News. Never opens the browser. */
-    private fun search(query: String, hindi: Boolean, respond: (String) -> Unit, question: String = query) {
+    private fun search(query: String, hindi: Boolean, respond: (String) -> Unit, question: String = query,
+        counted: Boolean = false) {
         val key = SamSettings.apiKey(context).isNotBlank()
         var found = if (key) SamBrain.search(context, question, hindi) else null
         if (found == null) {
             val headlines = WebInfo.news(query, hindi)
             found = SamBrain.fromHeadlines(context, question, headlines, hindi)
+            // A news summary asked for directly is one free chat; after a chat it was already counted.
+            if (!key && !counted && found != null) Quota.used(context)
             if (found == null && headlines.isNotEmpty()) found =
                 (if (hindi) "ताज़ा खबरें: " else "Latest headlines: ") + headlines.take(3).joinToString(". ")
         }
@@ -374,7 +377,7 @@ class CommandRouter(private val context: Context) {
             when {
                 !topic.isNullOrBlank() ->
                     if (Phrases.wantsToSee(normalize(raw))) browse(topic, respond)
-                    else search(topic, Lang.isHindi(raw), respond, raw)
+                    else search(topic, Lang.isHindi(raw), respond, raw, counted = true)
                 actions.size > 1 -> runAll(actions, respond)
                 actions.size == 1 -> Phrases.splitApps(actions[0])?.let { splitScreen(it, respond) }
                     ?: executeCommand(actions[0], false, respond)
