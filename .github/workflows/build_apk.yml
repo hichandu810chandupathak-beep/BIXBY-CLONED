@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write  # for publishing the download
 
 jobs:
   build-debug-apk:
@@ -70,3 +70,14 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 90
+
+      # Only when the commit asks for it, so ordinary builds are not published.
+      - name: Publish the download for friends
+        if: env.KEYSTORE_B64 != '' && contains(github.event.head_commit.message, '[release]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Bixby.apk
+          gh release create "beta-${{ github.run_number }}" Bixby.apk --target "$GITHUB_SHA" \
+            --title "Bixby beta (build ${{ github.run_number }})" --notes "Beta build. Not affiliated with Samsung."
+
